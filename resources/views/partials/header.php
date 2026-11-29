@@ -4,6 +4,9 @@ use App\Repositories\SettingRepository as S;
 
 $u = auth()->user();
 $linked = feature('catalog');
+$cartOn = feature('cart');
+$cartCount = 0;
+if ($cartOn) { try { $cartCount = (new \App\Services\CartService())->count(); } catch (\Throwable $e) { /* trang lỗi 500 khi DB tắt vẫn hiển thị được */ } }
 
 /* Dữ liệu mega menu lấy từ DB thật. Có lỗi (ví dụ DB tắt trên trang 500) thì menu rỗng, trang vẫn hiển thị. */
 $navSports = $navBrands = $navCats = [];
@@ -95,6 +98,9 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
         <div class="sz-suggest" id="szSuggest" role="listbox" hidden></div>
       </form>
       <?php endif; ?>
+      <?php if ($cartOn): ?>
+      <a class="sz-cart-btn" href="<?= e(url('/cart')) ?>" aria-label="Giỏ hàng"><svg class="i" aria-hidden="true"><use href="#i-bag"/></svg><span class="n" data-cart-count <?= $cartCount > 0 ? '' : 'hidden' ?>><?= $cartCount > 99 ? '99+' : $cartCount ?></span></a>
+      <?php endif; ?>
       <?php if ($u): ?>
         <div class="dropdown">
           <button class="sz-user-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu tài khoản">
@@ -147,6 +153,7 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
     </details>
     <?php endif; ?>
     <?php if (feature('custom_design')): ?><a class="big" href="<?= e(url('/custom-design')) ?>">Thiết kế áo<?= $caret ?></a><?php endif; ?>
+    <?php if ($cartOn): ?><a class="big" href="<?= e(url('/cart')) ?>">Giỏ hàng<?= $caret ?></a><?php endif; ?>
     <?php if ($u): ?><a class="big" href="<?= e(url('/account')) ?>">Tài khoản<?= $caret ?></a><?php endif; ?>
     <div class="tail">
       <?php if (!$u): ?>

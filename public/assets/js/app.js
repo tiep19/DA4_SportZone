@@ -243,6 +243,103 @@
     });
   }
 
+  // ---- Trang chi tiết sản phẩm: gallery theo màu, chọn màu/size, giá + tồn kho theo biến thể ----
+  const pd = document.getElementById('pdInfo');
+  if (pd && document.getElementById('pdForm')) {   // sản phẩm chưa có biến thể thì không có form mua → không cần JS chọn biến thể
+    const variants = JSON.parse(pd.dataset.variants || '[]');
+    const gallery = document.getElementById('pdGallery');
+    const images = JSON.parse(gallery.dataset.images || '[]');
+    const cartOn = pd.dataset.cart === '1';
+    const $ = id => document.getElementById(id);
+    const colorBtns = [...pd.querySelectorAll('.pd-color')], sizeBtns = [...pd.querySelectorAll('.pd-size')];
+    const st = { color: pd.dataset.startColor, size: null, idx: 0, list: [] };
+    const find = (c, s) => variants.find(v => v.color === c && v.size === s);
+    const cur = () => (st.size ? find(st.color, st.size) : null);
+    const baseHtml = { price: $('pdPrice').querySelector('strong').textContent, old: $('pdPrice').querySelector('s'), pct: $('pdPrice').querySelector('.pct') };
+    const orig = { price: baseHtml.price, old: baseHtml.old.textContent, pct: baseHtml.pct.textContent };
+
+    // Gallery
+    const main = $('pdMainImg'), thumbs = $('pdThumbs');
+    const buildGallery = () => {
+      const cid = Number(colorBtns.find(b => b.dataset.color === st.color)?.dataset.cid);
+      let list = images.filter(i => i.color === null || i.color === cid);
+      if (!list.length) list = images;
+      st.list = list; st.idx = 0;
+      thumbs.replaceChildren(...list.map((im, n) => {
+        const li = document.createElement('li'), b = document.createElement('button'), img = document.createElement('img');
+        b.type = 'button'; b.dataset.i = n; b.setAttribute('aria-label', 'Xem ảnh ' + (n + 1));
+        img.src = im.src; img.alt = ''; img.width = 72; img.height = 72; img.loading = 'lazy';
+        b.appendChild(img); li.appendChild(b); return li;
+      }));
+      show(0);
+    };
+    const show = i => {
+      if (!st.list.length) return;
+      st.idx = (i + st.list.length) % st.list.length;
+      const im = st.list[st.idx]; main.src = im.src; main.alt = im.alt;
+      thumbs.querySelectorAll('button').forEach((b, n) => b.classList.toggle('is-on', n === st.idx));
+      const multi = st.list.length > 1;
+      $('pdPrev').hidden = $('pdNext').hidden = !multi;
+    };
+    thumbs.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) show(Number(b.dataset.i)); });
+    $('pdPrev').addEventListener('click', () => show(st.idx - 1));
+    $('pdNext').addEventListener('click', () => show(st.idx + 1));
+    gallery.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') show(st.idx - 1); if (e.key === 'ArrowRight') show(st.idx + 1); });
+    let x0 = null;                                              // vuốt trái/phải trên điện thoại
+    main.parentElement.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    main.parentElement.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(st.idx + (dx < 0 ? 1 : -1)); x0 = null; });
+
+    // Màu, size, giá, tồn kho
+    const render = () => {
+      colorBtns.forEach(b => {
+        const on = b.dataset.color === st.color;
+        b.setAttribute('aria-checked', on ? 'true' : 'false'); b.classList.toggle('is-on', on);
+        b.classList.toggle('is-out', !variants.some(v => v.color === b.dataset.color && v.stock > 0));
+      });
+      $('pdColorName').textContent = colorBtns.find(b => b.dataset.color === st.color)?.dataset.name || '';
+      sizeBtns.forEach(b => {
+        const v = find(st.color, b.dataset.size);
+        const ok = !!v && v.stock > 0;
+        b.disabled = !ok; b.classList.toggle('is-out', !ok);
+        b.title = !v ? 'Không có size này ở màu đã chọn' : (v.stock > 0 ? '' : 'Hết hàng');
+        const on = b.dataset.size === st.size && ok;
+        b.setAttribute('aria-checked', on ? 'true' : 'false'); b.classList.toggle('is-on', on);
+      });
+      if (st.size && !(find(st.color, st.size)?.stock > 0)) st.size = null;   // size cũ không còn ở màu mới
+      const v = cur(), priceEl = $('pdPrice'), oldEl = priceEl.querySelector('s'), pctEl = priceEl.querySelector('.pct');
+      priceEl.querySelector('strong').textContent = v ? v.price : orig.price;
+      oldEl.textContent = v ? (v.old || '') : orig.old; oldEl.hidden = !oldEl.textContent;
+      pctEl.textContent = v ? (v.pct ? '-' + v.pct + '%' : '') : orig.pct; pctEl.hidden = !pctEl.textContent;
+      priceEl.classList.toggle('is-sale', !oldEl.hidden);
+      $('pdVariant').value = v ? v.id : '';
+      const stock = $('pdStock');
+      stock.textContent = !v ? '' : (v.low ? 'Chỉ còn ' + v.stock + ' sản phẩm' : 'Còn hàng');
+      stock.classList.toggle('is-low', !!v && v.low);
+      $('pdWarn').hidden = true;
+      setQty($('pdQty').value);
+    };
+    const maxQty = () => { const v = cur(); return v ? Math.min(v.stock, 10) : 10; };
+    const setQty = val => { let n = parseInt(String(val).replace(/\D/g, ''), 10); if (!n || n < 1) n = 1; $('pdQty').value = Math.min(n, maxQty()); };
+    colorBtns.forEach(b => b.addEventListener('click', () => { if (st.color !== b.dataset.color) { st.color = b.dataset.color; buildGallery(); } render(); }));
+    sizeBtns.forEach(b => b.addEventListener('click', () => { if (!b.disabled) { st.size = b.dataset.size; render(); } }));
+    $('pdMinus').addEventListener('click', () => setQty(Number($('pdQty').value) - 1));
+    $('pdPlus').addEventListener('click', () => setQty(Number($('pdQty').value) + 1));
+    $('pdQty').addEventListener('change', e => setQty(e.target.value));
+    $('pdForm')?.addEventListener('submit', e => {
+      if (!cartOn) { e.preventDefault(); return; }
+      if (!cur()) { e.preventDefault(); $('pdWarn').hidden = false; sizeBtns.find(b => !b.disabled)?.focus(); }
+    });
+    buildGallery(); render();
+
+    // Hộp thoại: bảng size, ảnh lớn; liên kết "n đánh giá" mở mục đánh giá
+    document.querySelectorAll('dialog.pd-dialog').forEach(d => {
+      d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+    });
+    $('pdGuideBtn')?.addEventListener('click', () => $('pdGuide').showModal());
+    $('pdZoom')?.addEventListener('click', () => { $('pdLightImg').src = main.src; $('pdLightImg').alt = main.alt; $('pdLight').showModal(); });
+    document.querySelector('[data-open]')?.addEventListener('click', e => { const t = document.querySelector(e.currentTarget.dataset.open); if (t) t.open = true; });
+  }
+
   // ---- Skeleton cho ảnh ----
   document.querySelectorAll('.skeleton img').forEach(img => {
     const done = () => img.closest('.skeleton')?.classList.add('loaded');

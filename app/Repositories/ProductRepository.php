@@ -136,4 +136,59 @@ final class ProductRepository
             'price'      => ['min' => (int) $range['lo'], 'max' => (int) $range['hi']],
         ];
     }
+
+    // ======================= Bước 6: chi tiết sản phẩm =======================
+
+    /** Toàn bộ dữ liệu trang chi tiết; null nếu không có/ẩn/đã xóa. */
+    public function detail(string $slug): ?array
+    {
+        $p = Database::first(
+            "SELECT p.*, b.name AS brand_name, b.slug AS brand_slug, sp.name AS sport_name, sp.slug AS sport_slug,
+                    c.name AS category_name, c.slug AS category_slug, c.parent_id AS category_parent_id
+             FROM products p
+             LEFT JOIN brands b ON b.id = p.brand_id LEFT JOIN sports sp ON sp.id = p.sport_id LEFT JOIN categories c ON c.id = p.category_id
+             WHERE p.slug = ? AND " . self::ACTIVE, [$slug]);
+        if (!$p) { return null; }
+        $id = (int) $p['id'];
+
+        $p['parent_category'] = $p['category_parent_id']
+            ? Database::first('SELECT name, slug FROM categories WHERE id = ?', [$p['category_parent_id']]) : null;
+        $p['images'] = Database::select('SELECT id, color_id, path, alt FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order, id', [$id]);
+        $p['variants'] = Database::select(
+            'SELECT v.id, v.sku, v.size_id, v.color_id, v.price, v.sale_price, v.stock_qty, v.low_stock_threshold,
+                    s.code AS size_code, s.name AS size_name, s.sort_order AS size_order, c.code AS color_code, c.name AS color_name, c.hex_code
+             FROM product_variants v JOIN sizes s ON s.id = v.size_id JOIN colors c ON c.id = v.color_id
+             WHERE v.product_id = ? AND v.is_active = 1 ORDER BY s.sort_order, c.name', [$id]);
+        $p['specs'] = Database::select('SELECT spec_key, spec_value FROM product_specs WHERE product_id = ? ORDER BY sort_order, id', [$id]);
+
+        $p['size_guide'] = null;
+        if ($p['size_guide_id']) {
+            $g = Database::first('SELECT name, content_json, note FROM size_guides WHERE id = ?', [$p['size_guide_id']]);
+            $j = $g ? json_decode((string) $g['content_json'], true) : null;
+            if (is_array($j) && !empty($j['columns']) && !empty($j['rows'])) { $p['size_guide'] = ['name' => $g['name'], 'note' => $g['note'], 'columns' => $j['columns'], 'rows' => $j['rows']]; }
+        }
+
+        $p['reviews'] = Database::select(
+            "SELECT r.rating, r.title, r.content, r.admin_reply, r.replied_at, r.created_at, u.full_name
+             FROM product_reviews r JOIN users u ON u.id = r.user_id
+             WHERE r.product_id = ? AND r.status = 'approved' ORDER BY r.created_at DESC LIMIT 10", [$id]);
+        $dist = array_fill(1, 5, 0);
+        foreach (Database::select("SELECT rating, COUNT(*) AS n FROM product_reviews WHERE product_id = ? AND status = 'approved' GROUP BY rating", [$id]) as $row) { $dist[(int) $row['rating']] = (int) $row['n']; }
+        $p['rating_dist'] = $dist;
+        return $p;
+    }
+
+    /** Sản phẩm cùng nhóm, bù thêm cùng môn cho đủ số lượng. */
+    public function related(array $p, int $n = 8): array
+    {
+        $id = (int) $p['id']; $out = [];
+        if ($p['category_id']) { $out = $this->cards('p.id <> ? AND p.category_id = ?', [$id, (int) $p['category_id']], 'p.sold_count DESC, p.id DESC', $n); }
+        if (count($out) < $n && $p['sport_id']) {
+            $have = array_merge([$id], array_map(fn($r) => (int) $r['id'], $out));
+            $out = array_merge($out, $this->cards('p.id NOT IN (' . $this->in($have) . ') AND p.sport_id = ?', [...$have, (int) $p['sport_id']], 'p.sold_count DESC, p.id DESC', $n - count($out)));
+        }
+        return $out;
+    }
+
+    public function touchView(int $id): void { Database::execute('UPDATE products SET view_count = view_count + 1 WHERE id = ?', [$id]); }
 }

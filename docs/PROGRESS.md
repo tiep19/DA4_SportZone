@@ -9,8 +9,8 @@
 | – | Trang chủ lấy dữ liệu từ MySQL (banner, môn thể thao, 4 nhóm sản phẩm, thương hiệu, in áo, đánh giá, thông tin cửa hàng) | Xong |
 | 4 | Admin: danh mục, thương hiệu, môn thể thao, sản phẩm, **biến thể**, upload ảnh (thay ảnh minh họa) | Chưa làm |
 | 5 | Danh mục `/products`, lọc nhiều điều kiện (nhóm, môn, hãng, size, màu, giá, giảm giá, còn hàng), tìm kiếm không dấu + gợi ý ở header, sắp xếp, phân trang (`features.catalog` đã bật) | Xong, 91 kiểm tra tự động đạt |
-| 6 | Chi tiết sản phẩm, gallery, chọn biến thể, size guide (`features.product_detail`) | Chưa làm |
-| 7 | Giỏ hàng, mã giảm giá, phí giao, đặt hàng COD bằng transaction (`features.cart`) | Chưa làm |
+| 6 | Chi tiết sản phẩm `/products/{slug}`: gallery đổi theo màu, chọn màu/size, giá + tồn kho theo biến thể, bảng size, thông số, bảo hành, đánh giá, sản phẩm liên quan, JSON-LD (`features.product_detail` đã bật). Nút "Thêm vào giỏ" đã nối ở Bước 7 | Xong, 101 kiểm tra tự động đạt |
+| 7 | Giỏ hàng (khách vãng lai + thành viên, gộp giỏ khi đăng nhập), mã giảm giá, phí giao (freeship theo ngưỡng, nhận tại cửa hàng), đặt hàng COD bằng transaction: khóa dòng, trừ kho + sổ kho, snapshot đơn, lượt dùng mã, rollback khi lỗi (`features.cart` đã bật) | Xong, 181 kiểm tra tự động đạt |
 | 8 | Quản lý đơn, lịch sử trạng thái, hoàn kho khi hủy, quản lý kho | Chưa làm |
 | 9 | Thiết kế áo (Canvas), upload logo, yêu cầu báo giá, admin duyệt (`features.custom_design`) | Chưa làm |
 | 10 | Yêu thích, đánh giá, đổi trả/bảo hành, địa chỉ + bản đồ | Chưa làm |

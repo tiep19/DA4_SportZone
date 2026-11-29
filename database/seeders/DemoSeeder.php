@@ -258,7 +258,7 @@ final class DemoSeeder
             self::$ids['coupon:' . $code] = Database::insert('coupons', [
                 'code' => $code, 'description' => $desc, 'discount_type' => $type, 'discount_value' => $val, 'max_discount' => $max,
                 'min_order_amount' => $min, 'usage_limit' => $limit, 'per_user_limit' => $per, 'used_count' => $code === 'HETLUOT' ? 1 : 0,
-                'starts_at' => self::ago($from, 0), 'ends_at' => self::ago($to, 23),
+                'starts_at' => self::ago(-$from, 0), 'ends_at' => self::ago(-$to, 23),   // $from/$to là số ngày so với hôm nay (âm = quá khứ)
             ]);
         }
         $banners = [

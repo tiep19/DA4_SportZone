@@ -10,6 +10,7 @@
   <link rel="icon" href="<?= e(asset('images/favicon.svg')) ?>" type="image/svg+xml">
   <link rel="stylesheet" href="<?= e(asset('vendor/bootstrap/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
+  <?php if (feature('cart')): ?><link rel="stylesheet" href="<?= e(asset('css/cart.css')) ?>"><?php endif; ?>
 </head>
 <body data-base="<?= e(config('app.url')) ?>" data-toasts="<?= e(json_encode(\App\Core\Session::pullToasts(), JSON_UNESCAPED_UNICODE)) ?>">
   <?= partial('partials/icons') ?>

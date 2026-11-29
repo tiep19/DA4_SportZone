@@ -18,9 +18,12 @@ return [
     // Tiến độ tính năng: chỉ bật khi module đã hoàn thiện và kiểm thử
     'features' => [
         'catalog'        => true,    // Bước 5: danh mục, lọc, tìm kiếm
-        'product_detail' => false,   // Bước 6: chi tiết sản phẩm
-        'cart'           => false,   // Bước 7: giỏ hàng và đặt hàng
+        'product_detail' => true,    // Bước 6: trang chi tiết sản phẩm
+        'cart'           => true,    // Bước 7: giỏ hàng và đặt hàng
         'custom_design'  => false,   // Bước 9: thiết kế áo
+    ],
+    'cart' => [
+        'max_line_qty' => 20,        // tối đa mỗi biến thể (size + màu) trong một đơn
     ],
     'per_page' => 12,
     'currency' => '₫',

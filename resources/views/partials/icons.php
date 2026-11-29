@@ -8,6 +8,7 @@ $sym = [
   'arrow-right'  => '<path d="M4 12h16"/><path d="m14 6 6 6-6 6"/>',
   'arrow-left'   => '<path d="M20 12H4"/><path d="m10 6-6 6 6 6"/>',
   'arrow-up-right' => '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
+  'bag'          => '<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   'search'       => '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/>',
   'sliders'      => '<path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/>',
   'menu'         => '<path d="M3 7h18"/><path d="M3 12h18"/><path d="M3 17h12"/>',

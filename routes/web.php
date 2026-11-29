@@ -4,7 +4,10 @@ declare(strict_types=1);
 use App\Controllers\AccountController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\AuthController;
+use App\Controllers\CartController;
 use App\Controllers\CatalogController;
+use App\Controllers\CheckoutController;
+use App\Controllers\ProductController;
 use App\Controllers\HomeController;
 
 /** @var App\Core\Router $router */
@@ -13,6 +16,18 @@ $router->group(['middleware' => ['csrf']], function ($r) {
     // ---- Công khai ----
     $r->get('/', [HomeController::class, 'index']);
     $r->get('/products', [CatalogController::class, 'index']);
+    $r->get('/products/{slug}', [ProductController::class, 'show']);
+
+    // ---- Bước 7: giỏ hàng + đặt hàng (khách chưa đăng nhập vẫn dùng được; bật/tắt bằng features.cart) ----
+    $r->get('/cart', [CartController::class, 'index']);
+    $r->post('/cart/add', [CartController::class, 'add']);
+    $r->post('/cart/update', [CartController::class, 'update']);
+    $r->post('/cart/remove', [CartController::class, 'remove']);
+    $r->post('/cart/coupon', [CartController::class, 'applyCoupon']);
+    $r->post('/cart/coupon/remove', [CartController::class, 'removeCoupon']);
+    $r->get('/checkout', [CheckoutController::class, 'show']);
+    $r->post('/checkout', [CheckoutController::class, 'place']);
+    $r->get('/checkout/success/{code:[A-Za-z0-9\-]+}', [CheckoutController::class, 'success']);
 
     // ---- Khách (chưa đăng nhập) ----
     $r->group(['middleware' => ['guest']], function ($r) {

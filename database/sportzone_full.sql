@@ -4341,3 +4341,10 @@ INSERT INTO `wishlists` VALUES
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+
+-- Bước 7: sửa ngày hiệu lực mã giảm giá demo (xem database/patches/step7_fix_coupon_dates.sql)
+UPDATE coupons SET starts_at = CONCAT(CURDATE() - INTERVAL 200 DAY, ' 00:00:00'), ends_at = CONCAT(CURDATE() + INTERVAL 365 DAY, ' 23:00:00') WHERE code IN ('WELCOME10','GIAM50K');
+UPDATE coupons SET starts_at = CONCAT(CURDATE() - INTERVAL 30 DAY, ' 00:00:00'),  ends_at = CONCAT(CURDATE() + INTERVAL 120 DAY, ' 23:00:00') WHERE code = 'SPORT20';
+UPDATE coupons SET starts_at = CONCAT(CURDATE() - INTERVAL 60 DAY, ' 00:00:00'),  ends_at = CONCAT(CURDATE() - INTERVAL 30 DAY, ' 23:00:00')  WHERE code = 'HETHAN';
+UPDATE coupons SET starts_at = CONCAT(CURDATE() + INTERVAL 30 DAY, ' 00:00:00'),  ends_at = CONCAT(CURDATE() + INTERVAL 90 DAY, ' 23:00:00')  WHERE code = 'SAPDIENRA';
+UPDATE coupons SET starts_at = CONCAT(CURDATE() - INTERVAL 30 DAY, ' 00:00:00'),  ends_at = CONCAT(CURDATE() + INTERVAL 90 DAY, ' 23:00:00') WHERE code = 'HETLUOT';
