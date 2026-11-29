@@ -1,0 +1,20 @@
+# Tiến độ Đồ án 4
+
+| Bước | Nội dung | Trạng thái |
+|---|---|---|
+| 0 | Môi trường: `tools/check_env.php`, `.env`, `.htaccess`, bat cài đặt | Xong, đã kiểm thử trên Apache + mod_php |
+| 1 | Database 47 bảng, seed tham chiếu + demo, ERD, `sportzone_full.sql` | Xong, đã kiểm thử |
+| 2 | Core MVC: Router, Session, CSRF, Validator, View, ErrorHandler, toast, modal xác nhận, loading, skeleton | Xong, đã kiểm thử |
+| 3 | Đăng ký/đăng nhập/đăng xuất, quên và đặt lại mật khẩu, hồ sơ, đổi mật khẩu, RBAC, Admin layout + Dashboard (dữ liệu thật + Chart.js) | Xong, 75 kiểm tra tự động đạt |
+| – | Trang chủ lấy dữ liệu từ MySQL (banner, môn thể thao, 4 nhóm sản phẩm, thương hiệu, in áo, đánh giá, thông tin cửa hàng) | Xong |
+| 4 | Admin: danh mục, thương hiệu, môn thể thao, sản phẩm, **biến thể**, upload ảnh (thay ảnh minh họa) | Chưa làm |
+| 5 | Danh mục `/products`, lọc nhiều điều kiện (nhóm, môn, hãng, size, màu, giá, giảm giá, còn hàng), tìm kiếm không dấu + gợi ý ở header, sắp xếp, phân trang (`features.catalog` đã bật) | Xong, 91 kiểm tra tự động đạt |
+| 6 | Chi tiết sản phẩm, gallery, chọn biến thể, size guide (`features.product_detail`) | Chưa làm |
+| 7 | Giỏ hàng, mã giảm giá, phí giao, đặt hàng COD bằng transaction (`features.cart`) | Chưa làm |
+| 8 | Quản lý đơn, lịch sử trạng thái, hoàn kho khi hủy, quản lý kho | Chưa làm |
+| 9 | Thiết kế áo (Canvas), upload logo, yêu cầu báo giá, admin duyệt (`features.custom_design`) | Chưa làm |
+| 10 | Yêu thích, đánh giá, đổi trả/bảo hành, địa chỉ + bản đồ | Chưa làm |
+| 11 | Báo cáo, xuất CSV | Chưa làm |
+| 12 | Kiểm thử tổng, tối ưu, tài liệu, nội dung bảo vệ | Chưa làm |
+
+**Lưu ý:** thẻ sản phẩm ở trang chủ và danh mục chưa bấm vào được (chi tiết sản phẩm ở bước 6) và các mục menu admin còn lại ghi "Sắp có" – đây là chủ ý, không phải liên kết hỏng.

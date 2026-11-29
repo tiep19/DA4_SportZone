@@ -1,0 +1,10 @@
+.env
+storage/logs/*
+storage/mail/*
+storage/cache/*
+!storage/*/.gitkeep
+public/uploads/*
+!public/uploads/.htaccess
+node_modules/
+vendor/
+*.log

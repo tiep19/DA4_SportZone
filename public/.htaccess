@@ -1,0 +1,15 @@
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Authorization header cho API về sau
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    # Mọi đường dẫn không phải file/thư mục thật -> front controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L]
+</IfModule>
+# Ẩn file nhạy cảm nếu lỡ nằm trong public
+<FilesMatch "^\.(env|git)">
+    Require all denied
+</FilesMatch>

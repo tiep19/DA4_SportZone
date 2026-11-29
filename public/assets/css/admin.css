@@ -1,0 +1,82 @@
+/* =====================================================================
+   SPORTZONE – Admin. Cùng hệ màu/chữ với site (xem app.css), đảo sang nền tối.
+   Chỉ khai báo lại token và phần bố cục riêng của khu quản trị.
+   ===================================================================== */
+body.sz-admin{
+  --paper:#0E0E0D; --paper-2:#1B1B19; --white:#161614;
+  --ink:#EDEBE4;  --ink-2:#C9C6BC;
+  --mute:#9A968B; --line:#2B2B28;
+  --ok:#4CB27C; --warn:#D9A441; --bad:#E5645C;
+  --bs-body-color:var(--ink); --bs-body-bg:var(--paper); --bs-secondary-color:var(--mute); --bs-border-color:var(--line);
+  background:var(--paper);color:var(--ink);font-size:14px;
+}
+.sz-admin h1,.sz-admin h2,.sz-admin h3,.sz-admin h4{color:var(--ink)}
+.sz-admin .text-muted{color:var(--mute)!important}
+.sz-admin ::-webkit-scrollbar{width:10px;height:10px}.sz-admin ::-webkit-scrollbar-thumb{background:#2E2E2A}.sz-admin ::-webkit-scrollbar-track{background:transparent}
+.sz-admin .modal-backdrop{--bs-backdrop-bg:#000;--bs-backdrop-opacity:.7}
+.sz-admin .btn-close{filter:invert(1) grayscale(1) brightness(1.6);opacity:.7}
+.sz-admin .dropdown-menu{--bs-dropdown-border-color:var(--line);--bs-dropdown-link-color:var(--ink);--bs-dropdown-link-hover-color:var(--ink);--bs-dropdown-link-active-color:var(--ink);--bs-dropdown-color:var(--ink);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.sz-admin .sz-btn-primary{color:#fff}
+.sz-admin .sz-btn-primary:hover{background:var(--ink);color:#0E0E0D}
+.sz-admin .sz-btn-dark{background:var(--ink);color:#0E0E0D}
+.sz-admin .sz-btn-dark:hover{background:var(--accent);color:#fff}
+.sz-admin .sz-btn-ghost{border-color:var(--ink-2)}
+.sz-admin .sz-input:hover{border-color:var(--accent-l)}
+.sz-admin .sz-badge{border-color:var(--mute);color:var(--ink-2)}
+.sz-admin .sz-badge.is-ok{color:var(--ok);border-color:var(--ok)}
+.sz-admin .sz-badge.is-warn{color:var(--warn);border-color:var(--warn)}
+.sz-admin .sz-badge.is-bad{color:var(--bad);border-color:var(--bad)}
+
+/* ---- Bố cục ---- */
+.adm{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.adm-side{background:#0A0A09;border-right:1px solid var(--line);padding:0 0 24px;position:sticky;top:0;height:100vh;overflow:hidden auto}
+.adm-side a.adm-brand{display:block;border-left:0;border-bottom:1px solid var(--line);margin-bottom:8px;padding:22px 22px 18px}
+.adm-side a.adm-brand:hover{background:none}
+.adm-brand-row{display:flex;align-items:center;gap:10px}
+.adm-brand span{font:700 25px/1 var(--font-display);letter-spacing:.03em;color:var(--ink);white-space:nowrap;display:inline-flex;align-items:center}
+.adm-brand span::before{content:"";width:6px;height:18px;background:var(--accent);margin-right:8px;transform:skewX(-14deg)}
+.adm-brand span b{color:var(--accent-l);font-weight:700}
+.adm-brand em{font-style:normal;font:600 10px/1 var(--font-body);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);border:1px solid var(--mute);padding:4px 7px}
+.adm-brand small{display:block;margin-top:10px;font-size:11px;color:var(--mute)}
+.adm-side h3{font:600 11px/1 var(--font-body);letter-spacing:.14em;text-transform:uppercase;color:#6F6C63;margin:24px 22px 8px}
+.adm-side a,.adm-side .off{display:flex;align-items:center;gap:12px;padding:10px 22px;border-left:3px solid transparent;color:#B6B2A7;font-size:13.5px;font-weight:500;white-space:nowrap;transition:background-color .2s,color .2s,border-color .2s}
+.adm-side a:hover{background:#151513;color:var(--ink)}
+.adm-side a.active{background:#1A1A17;border-left-color:var(--accent);color:var(--ink)}
+.adm-ico{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:square;stroke-linejoin:miter}
+.adm-side .off{opacity:.4;cursor:default}
+.adm-side .off em{margin-left:auto;font-style:normal;font-size:11px;line-height:1;color:var(--mute);border:1px solid var(--line);min-width:26px;text-align:center;padding:3px 7px}
+.adm-main{min-width:0}
+.adm-top{background:var(--paper);border-bottom:1px solid var(--line);height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;position:sticky;top:0;z-index:20}
+.adm-top h1{font-size:32px;margin:0}
+.adm-body{padding:32px}
+.demo-banner{display:flex;gap:10px;align-items:center;background:#1E1A10;color:#E3C27E;border-bottom:1px solid #4A3E1C;padding:10px 32px;font-size:12.5px}
+.sz-admin .sz-user-btn{border-color:var(--line);color:var(--ink)}
+.sz-admin .sz-user-btn:hover,.sz-admin .sz-user-btn[aria-expanded=true]{background:var(--ink);color:#0E0E0D;border-color:var(--ink)}
+
+/* ---- Chỉ số: bảng điểm ---- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0;margin-bottom:28px;border:1px solid var(--line);background:var(--white)}
+.kpi{padding:20px 22px 22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0;position:relative}
+.kpi small{display:block;color:var(--mute);font-size:12px;font-weight:500;margin-bottom:12px;min-height:2.6em}
+.kpi strong{display:block;font:700 36px/1 var(--font-display);letter-spacing:.01em;color:var(--ink);white-space:nowrap}
+.kpi.warn strong{color:var(--accent-l)}
+.kpi.warn::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--accent)}
+
+/* ---- Khung nội dung, bảng ---- */
+.adm-card{background:var(--white);border:1px solid var(--line);padding:24px;height:100%}
+.adm-card h2{font-size:24px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.adm-table{width:100%;font-size:13.5px;color:var(--ink)}
+.adm-table th{font-weight:600;color:var(--mute);font-size:11px;letter-spacing:.1em;text-transform:uppercase;border-bottom:1px solid var(--ink-2);padding:10px 8px;white-space:nowrap}
+.adm-table td{padding:12px 8px;border-bottom:1px solid var(--line)}
+.adm-table tbody tr:hover td{background:#1B1B19}
+.adm-table tr:last-child td{border-bottom:0}.adm-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.chart-box{position:relative;height:280px}
+.empty{color:var(--mute);text-align:center;padding:32px 0;font-size:14px}
+
+@media (max-width:991px){
+  .adm{grid-template-columns:1fr}
+  .adm-side{position:static;height:auto;display:flex;flex-wrap:wrap;padding:0 0 10px}
+  .adm-side h3{display:none}.adm-brand{width:100%}
+  .adm-side a,.adm-side .off{padding:9px 16px}
+  .adm-top{padding:0 18px}.adm-body{padding:18px}.demo-banner{padding:10px 18px}
+  .kpi strong{font-size:32px}
+}
