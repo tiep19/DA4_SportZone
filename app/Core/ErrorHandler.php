@@ -31,7 +31,7 @@ final class ErrorHandler
             Response::json(['ok' => false, 'message' => $msg], $status)->send();
             return;
         }
-        $titles = [403 => 'Bạn không có quyền truy cập', 404 => 'Không tìm thấy trang', 405 => 'Thao tác không được hỗ trợ',
+        $titles = [403 => 'Bạn không có quyền truy cập', 404 => 'Không tìm thấy trang', 405 => 'Thao tác không được hỗ trợ', 413 => 'Dữ liệu tải lên quá lớn',
                    429 => 'Thao tác quá nhanh', 500 => 'Hệ thống đang gặp sự cố'];
         $tpl = ($e instanceof HttpException && $e->page) ? $e->page : (in_array($status, [403, 404], true) ? "errors/$status" : 'errors/500');
         if ($tpl === 'errors/419') { $titles[$status] = 'Phiên làm việc đã hết hạn'; }

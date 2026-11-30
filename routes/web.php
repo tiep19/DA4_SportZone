@@ -2,7 +2,11 @@
 declare(strict_types=1);
 
 use App\Controllers\AccountController;
+use App\Controllers\Admin\CatalogController as AdminCatalogController;
 use App\Controllers\Admin\DashboardController;
+use App\Controllers\Admin\InventoryController;
+use App\Controllers\Admin\OrderController;
+use App\Controllers\Admin\ProductController as AdminProductController;
 use App\Controllers\AuthController;
 use App\Controllers\CartController;
 use App\Controllers\CatalogController;
@@ -52,5 +56,47 @@ $router->group(['middleware' => ['csrf']], function ($r) {
     // ---- Quản trị: phải là nhân viên + có quyền cụ thể (kiểm tra ở backend trên từng route) ----
     $r->group(['prefix' => '/admin', 'middleware' => ['auth', 'staff']], function ($r) {
         $r->get('/', [DashboardController::class, 'index'], ['perm:dashboard.view']);
+
+        // Bước 8: đơn hàng và kho (mỗi route tự kiểm tra quyền ở backend)
+        $r->get('/orders', [OrderController::class, 'index'], ['perm:orders.view']);
+        $r->get('/orders/{id:\d+}', [OrderController::class, 'show'], ['perm:orders.view']);
+        $r->post('/orders/{id:\d+}/status', [OrderController::class, 'status'], ['perm:orders.update']);
+        $r->post('/orders/{id:\d+}/cancel', [OrderController::class, 'cancel'], ['perm:orders.cancel']);
+        $r->get('/inventory', [InventoryController::class, 'index'], ['perm:inventory.view']);
+        $r->get('/inventory/{id:\d+}', [InventoryController::class, 'show'], ['perm:inventory.view']);
+        $r->post('/inventory/{id:\d+}/receive', [InventoryController::class, 'receive'], ['perm:inventory.adjust']);
+        $r->post('/inventory/{id:\d+}/adjust', [InventoryController::class, 'adjust'], ['perm:inventory.adjust']);
+
+        // Bước 4: danh mục, thương hiệu, môn thể thao, màu, size (catalog.manage)
+        $T = '{type:categories|brands|sports|colors|sizes}';
+        $r->get('/catalog', [AdminCatalogController::class, 'index'], ['perm:catalog.manage']);
+        $r->get('/catalog/' . $T, [AdminCatalogController::class, 'index'], ['perm:catalog.manage']);
+        $r->get('/catalog/' . $T . '/create', [AdminCatalogController::class, 'create'], ['perm:catalog.manage']);
+        $r->post('/catalog/' . $T, [AdminCatalogController::class, 'store'], ['perm:catalog.manage']);
+        $r->get('/catalog/' . $T . '/{id:\d+}/edit', [AdminCatalogController::class, 'edit'], ['perm:catalog.manage']);
+        $r->post('/catalog/' . $T . '/{id:\d+}', [AdminCatalogController::class, 'update'], ['perm:catalog.manage']);
+        $r->post('/catalog/' . $T . '/{id:\d+}/toggle', [AdminCatalogController::class, 'toggle'], ['perm:catalog.manage']);
+        $r->post('/catalog/' . $T . '/{id:\d+}/delete', [AdminCatalogController::class, 'destroy'], ['perm:catalog.manage']);
+
+        // Bước 4: sản phẩm (xem = products.view; sửa = products.manage; biến thể = variants.manage)
+        $r->get('/products', [AdminProductController::class, 'index'], ['perm:products.view']);
+        $r->get('/products/create', [AdminProductController::class, 'create'], ['perm:products.manage']);
+        $r->post('/products', [AdminProductController::class, 'store'], ['perm:products.manage']);
+        $r->get('/products/{id:\d+}', [AdminProductController::class, 'show'], ['perm:products.view']);
+        $r->post('/products/{id:\d+}', [AdminProductController::class, 'update'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/status', [AdminProductController::class, 'status'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/feature', [AdminProductController::class, 'feature'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/delete', [AdminProductController::class, 'destroy'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/restore', [AdminProductController::class, 'restore'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/variants', [AdminProductController::class, 'variantsStore'], ['perm:variants.manage']);
+        $r->post('/products/{id:\d+}/variants/{vid:\d+}', [AdminProductController::class, 'variantUpdate'], ['perm:variants.manage']);
+        $r->post('/products/{id:\d+}/variants/{vid:\d+}/toggle', [AdminProductController::class, 'variantToggle'], ['perm:variants.manage']);
+        $r->post('/products/{id:\d+}/variants/{vid:\d+}/delete', [AdminProductController::class, 'variantDelete'], ['perm:variants.manage']);
+        $r->post('/products/{id:\d+}/images', [AdminProductController::class, 'imagesStore'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/images/{iid:\d+}', [AdminProductController::class, 'imageUpdate'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/images/{iid:\d+}/primary', [AdminProductController::class, 'imagePrimary'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/images/{iid:\d+}/move', [AdminProductController::class, 'imageMove'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/images/{iid:\d+}/delete', [AdminProductController::class, 'imageDelete'], ['perm:products.manage']);
+        $r->post('/products/{id:\d+}/specs', [AdminProductController::class, 'specsSave'], ['perm:products.manage']);
     });
 });

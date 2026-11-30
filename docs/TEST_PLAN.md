@@ -31,3 +31,7 @@ Kiểm tra thủ công thêm trên Apache: file `evil.php` đặt trong `public/
 - [ ] Bàn phím: Tab qua form đăng nhập, Enter gửi form, focus nhìn thấy rõ
 - [ ] Đăng xuất hiện hộp thoại xác nhận; toast hiện sau đăng nhập
 - [ ] Mở `storage/mail/` sau khi bấm "Quên mật khẩu" thấy file email
+
+## Bước 4 – Admin danh mục, sản phẩm, biến thể, ảnh
+Chạy `php tests/e2e.php http://localhost/sportzone` (mục 12). Bao gồm: phân quyền (guest/customer/sales/warehouse/admin) và CSRF; validation tạo/sửa sản phẩm; slug/mã duy nhất; chặn đăng bán khi chưa có biến thể; tạo biến thể hàng loạt + SKU + sổ kho tồn đầu; tồn kho không sửa trực tiếp; chặn tắt/xóa biến thể cuối, biến thể còn hàng hoặc đã có đơn; chống IDOR giữa sản phẩm; upload ảnh thật (PNG/JPG/WEBP) và từ chối PHP đổi đuôi, văn bản đổi đuôi, SVG, GIF, ảnh quá nhỏ/quá nặng, request vượt `post_max_size` (413); ảnh chứa mã PHP bị mã hóa lại; giới hạn 20 ảnh; ảnh chính/thứ tự/xóa (giữ file nếu còn nằm trong đơn cũ); thông số; xóa mềm/khôi phục; tìm kiếm/lọc/sắp xếp; CRUD danh mục (2 cấp, chống vòng lặp), thương hiệu (logo), môn, màu, size và chặn xóa khi đang dùng; nhật ký hoạt động; dữ liệu demo không bị đụng tới.
+Thủ công: mở `/admin/products`, tạo 1 sản phẩm → thêm biến thể → tải ảnh → đăng bán → xem `/products/{slug}`.
