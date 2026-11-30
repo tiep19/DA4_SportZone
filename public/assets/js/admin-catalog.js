@@ -52,14 +52,14 @@
 
   // ---- Upload ảnh: kiểm tra dung lượng, xem trước, kéo thả ----
   const MAX_TOTAL = 10 * 1024 * 1024;   // post_max_size khuyến nghị 12M; chừa dư cho phần còn lại của form
-  const okType = f => /^image\/(jpeg|png|webp)$/.test(f.type);
+  const okType = f => /^image\/(jpeg|png|webp|avif)$/.test(f.type);
   $$('input[type=file][data-max-mb]').forEach(inp => {
     const form = inp.closest('form'), prev = $('#upPreview'), msg = $('#upMsg');
     const maxB = parseFloat(inp.dataset.maxMb) * 1048576, maxN = parseInt(inp.dataset.maxFiles || '1', 10);
     const validate = () => {
       const files = [...inp.files]; let err = '';
       if (files.length > maxN) err = 'Mỗi lượt tối đa ' + maxN + ' ảnh.';
-      else if (files.some(f => !okType(f))) err = 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.';
+      else if (files.some(f => !okType(f))) err = 'Chỉ nhận ảnh JPG, PNG, WEBP hoặc AVIF.';
       else if (files.some(f => f.size > maxB)) err = 'Có ảnh nặng hơn ' + inp.dataset.maxMb + ' MB.';
       else if (files.reduce((a, f) => a + f.size, 0) > MAX_TOTAL) err = 'Tổng dung lượng vượt 10 MB, hãy chia thành nhiều lượt.';
       if (msg) msg.textContent = err || (files.length ? 'Đã chọn ' + files.length + ' ảnh.' : '');
@@ -87,4 +87,12 @@
     rows.addEventListener('click', e => { const b = e.target.closest('[data-spec-remove]'); if (!b) return;
       const r = b.closest('.adm-specrow'); if ($$('.adm-specrow', rows).length > 1) r.remove(); else $$('input', r).forEach(i => { i.value = ''; }); });
   }
+})();
+/* Xem trước ảnh chọn từ input có data-preview (banner) */
+(function () {
+  document.querySelectorAll('input[type=file][data-preview]').forEach(inp => {
+    const box = document.querySelector(inp.dataset.preview); if (!box) return;
+    inp.addEventListener('change', () => { box.innerHTML = ''; const f = inp.files[0]; if (!f || !/^image\/(jpeg|png|webp)$/.test(f.type)) return;
+      const i = document.createElement('img'); i.alt = 'Xem trước'; i.style.cssText = 'width:100%;max-width:480px;height:auto;aspect-ratio:2/1;object-fit:cover'; i.src = URL.createObjectURL(f); i.onload = () => URL.revokeObjectURL(i.src); box.appendChild(i); });
+  });
 })();

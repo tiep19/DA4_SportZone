@@ -1068,6 +1068,55 @@ Database::execute('DELETE FROM inventory_transactions WHERE id > ? AND variant_i
 array_map('unlink', glob("$tmpDir/*") ?: []); @rmdir($tmpDir);
 check('Dọn dữ liệu kiểm thử bước 4 xong (sản phẩm, ảnh, danh mục, file upload trở về như cũ)', (int) Database::value('SELECT COUNT(*) FROM products') === $snapProducts && (int) Database::value('SELECT COUNT(*) FROM product_variants') === $snapVariants && (int) Database::value('SELECT COUNT(*) FROM product_images') === $snapImages && !glob("$UP/products/e2e*") && !glob("$UP/brands/e2e*"), json_encode([Database::value('SELECT COUNT(*) FROM products'), $snapProducts, Database::value('SELECT COUNT(*) FROM product_variants'), $snapVariants, Database::value('SELECT COUNT(*) FROM product_images'), $snapImages, glob("$UP/products/e2e*"), glob("$UP/brands/e2e*")]));
 
+section('13. Quản trị banner trang chủ');
+$snapB = (int) Database::value('SELECT COUNT(*) FROM banners'); $clB = fn() => Database::execute("DELETE FROM banners WHERE title LIKE 'E2E%'");
+$clB(); clearstatcache();
+$ban = (function () use ($BASE, $reset) { $reset(); $b = new Browser($BASE); $b->login('admin@sportzone.local'); return $b; })();
+$sal = (function () use ($BASE, $reset) { $reset(); $b = new Browser($BASE); $b->login('sales@sportzone.local'); return $b; })();
+$tmp13 = sys_get_temp_dir() . '/e2e_ban_' . getmypid(); @mkdir($tmp13);
+$mkb = function (string $n, int $w, int $h, string $t = 'jpg') use ($tmp13) { $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, 20, 60, 140)); $f = "$tmp13/$n"; $t === 'png' ? imagepng($im, $f) : imagejpeg($im, $f, 80); return $f; };
+$mpb = function (Browser $b, string $path, array $fields, array $files) use ($BASE) {
+    $post = $fields + ['_csrf' => $b->csrf('/admin/banners')]; foreach ($files as $k => [$t, $n, $m]) { $post[$k] = new CURLFile($t, $m, $n); }
+    $ch = curl_init($BASE . $path); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $b->jar, CURLOPT_COOKIEFILE => $b->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post]);
+    $raw = (string) curl_exec($ch); return ['status' => curl_getinfo($ch, CURLINFO_HTTP_CODE)];
+};
+check('Sales không vào được quản lý banner (403) và không tạo được banner', $sal->get('/admin/banners')['status'] === 403 && $mpb($sal, '/admin/banners', ['title' => 'E2E sales'], [])['status'] === 403 && (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E sales'") === 0);
+check('Admin xem danh sách banner (200), menu có "Banner trang chủ"', ($pg = $ban->get('/admin/banners'))['status'] === 200 && str_contains($pg['body'], 'Banner trang chủ') && $ban->get('/admin/banners/create')['status'] === 200);
+$good = $mkb('ok.jpg', 1920, 1000); $small = $mkb('small.jpg', 800, 400);
+$mpb($ban, '/admin/banners', ['title' => 'E2E không ảnh', 'is_active' => 1], []);
+check('Tạo banner không có ảnh bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E không ảnh'") === 0);
+$mpb($ban, '/admin/banners', ['title' => 'E2E ảnh nhỏ', 'is_active' => 1], ['image_file' => [$small, 's.jpg', 'image/jpeg']]);
+check('Ảnh banner rộng dưới 1200 px bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E ảnh nhỏ'") === 0 && !glob(BASE_PATH . '/public/uploads/banners/banner-*'));
+foreach (['javascript:alert(1)', '//evil.com/x', 'https://evil.com', '/ a b'] as $bad) { $mpb($ban, '/admin/banners', ['title' => 'E2E link xấu', 'link_url' => $bad, 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]); }
+check('Liên kết javascript:, //site khác, https://site khác, có khoảng trắng đều bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E link xấu'") === 0);
+$mpb($ban, '/admin/banners', ['title' => 'E2E sai ngày', 'starts_at' => '2026-12-10T10:00', 'ends_at' => '2026-12-01T10:00', 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]);
+check('Ngày kết thúc trước ngày bắt đầu bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E sai ngày'") === 0);
+$mpb($ban, '/admin/banners', ['title' => 'E2E banner <b>thử</b>', 'subtitle' => 'Mô tả', 'link_url' => '/products?sport=bong-da', 'button_text' => 'Mua ngay', 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]);
+$B = Database::first("SELECT * FROM banners WHERE title LIKE 'E2E banner%'");
+check('Tạo banner hợp lệ: lưu ảnh trong uploads/banners, xếp cuối danh sách, đang bật', $B && preg_match('#^banners/banner-[0-9a-f]{16}\.jpg$#', $B['image']) && is_file(BASE_PATH . '/public/uploads/' . $B['image']) && (int) $B['sort_order'] === 1 + (int) Database::value("SELECT MAX(sort_order) FROM banners WHERE id <> ?", [$B['id']]) && (int) $B['is_active'] === 1);
+$home = (new Browser($BASE))->get('/')['body'];
+check('Trang chủ hiện banner mới: tiêu đề (đã escape), nút "Mua ngay" trỏ đúng liên kết', str_contains($home, 'E2E banner &lt;b&gt;thử&lt;/b&gt;') && !str_contains($home, 'E2E banner <b>') && str_contains($home, 'Mua ngay') && str_contains($home, '/products?sport=bong-da'));
+$ban->req('POST', '/admin/banners/' . $B['id'] . '/toggle', ['_csrf' => $ban->csrf('/admin/banners')]);
+check('Tắt banner: biến mất khỏi trang chủ', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner'));
+$ban->req('POST', '/admin/banners/' . $B['id'] . '/toggle', ['_csrf' => $ban->csrf('/admin/banners')]);
+$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'link_url' => '', 'is_active' => 1, 'starts_at' => date('Y-m-d\TH:i', strtotime('+2 days'))]);
+check('Banner hẹn giờ bắt đầu trong tương lai: chưa hiện ở trang chủ, danh sách ghi "Ngoài thời gian"', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ') && str_contains($ban->get('/admin/banners')['body'], 'Ngoài thời gian'));
+$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'is_active' => 1, 'starts_at' => date('Y-m-d\TH:i', strtotime('-2 days')), 'ends_at' => date('Y-m-d\TH:i', strtotime('-1 day'))]);
+check('Banner đã hết hạn: không hiện ở trang chủ', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ'));
+$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'is_active' => 1, 'starts_at' => '', 'ends_at' => '']);
+$oldImg = $B['image']; $new = $mkb('n.png', 1600, 900, 'png');
+$mpb($ban, '/admin/banners/' . $B['id'], ['title' => 'E2E banner hẹn giờ', 'is_active' => 1], ['image_file' => [$new, 'n.png', 'image/png']]); clearstatcache();
+$B2 = Database::first('SELECT * FROM banners WHERE id = ?', [$B['id']]);
+check('Thay ảnh banner: ảnh mới lưu, ảnh cũ bị xóa khỏi ổ đĩa, bỏ ngày giờ thì hiện lại', $B2['image'] !== $oldImg && is_file(BASE_PATH . '/public/uploads/' . $B2['image']) && !is_file(BASE_PATH . '/public/uploads/' . $oldImg) && str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ'));
+$first = (int) Database::value("SELECT id FROM banners WHERE position = 'home_hero' ORDER BY sort_order, id LIMIT 1");
+$ban->req('POST', '/admin/banners/' . $B['id'] . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'up']);
+$order = array_column(Database::select("SELECT id FROM banners WHERE position = 'home_hero' ORDER BY sort_order, id"), 'id');
+check('Đưa banner lên trước 1 bước; banner đầu bấm lên không đổi; hướng lạ không lỗi', array_search($B['id'], $order) === count($order) - 2 && $ban->req('POST', '/admin/banners/' . $first . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'up'])['status'] === 302 && $ban->req('POST', '/admin/banners/' . $B['id'] . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'x'])['status'] === 302);
+check('Sửa/xóa banner không tồn tại: 404 / báo lỗi, không lỗi 500', $ban->get('/admin/banners/99999/edit')['status'] === 404 && $ban->req('POST', '/admin/banners/99999/delete', ['_csrf' => $ban->csrf('/admin/banners')])['status'] === 302);
+$ban->req('POST', '/admin/banners/' . $B['id'] . '/delete', ['_csrf' => $ban->csrf('/admin/banners')]); clearstatcache();
+check('Xóa banner: mất khỏi DB và trang chủ, file ảnh bị xóa; banner demo còn nguyên', (int) Database::value('SELECT COUNT(*) FROM banners WHERE id = ?', [$B['id']]) === 0 && !is_file(BASE_PATH . '/public/uploads/' . $B2['image']) && (int) Database::value('SELECT COUNT(*) FROM banners') === $snapB && !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner'));
+$clB(); array_map('unlink', glob("$tmp13/*") ?: []); @rmdir($tmp13);
+
 echo "\n" . ($fail === 0 ? "\033[32m" : "\033[31m") . "Kết quả: $pass đạt, $fail lỗi\033[0m\n";
 if ($fail) { echo "Các mục lỗi:\n - " . implode("\n - ", $failures) . "\n"; }
 exit($fail === 0 ? 0 : 1);

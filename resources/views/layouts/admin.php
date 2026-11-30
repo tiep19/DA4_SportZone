@@ -26,7 +26,7 @@ $menu = [
   ['Sản phẩm và kho', [['/admin/products', 'products', 'Sản phẩm', 'products.view', true], ['/admin/catalog', 'catalog', 'Danh mục & phân loại', 'catalog.manage', true],
                        ['/admin/inventory', 'inventory', 'Kho', 'inventory.view', true]]],
   ['Hệ thống', [['/admin/reports', 'reports', 'Báo cáo', 'reports.view', false], ['/admin/staff', 'staff', 'Nhân viên', 'staff.manage', false],
-                ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', false]]],
+                ['/admin/banners', 'catalog', 'Banner trang chủ', 'settings.manage', true], ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', false]]],
 ];
 ?>
 <!doctype html>

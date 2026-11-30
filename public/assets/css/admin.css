@@ -214,3 +214,6 @@ body.sz-admin{
 @media (max-width:991px){.adm-row2,.adm-row4{grid-template-columns:1fr 1fr}.adm-specrow{grid-template-columns:1fr}}
 @media (max-width:575px){.adm-row2,.adm-row4{grid-template-columns:1fr}}
 .adm-link.small{font-size:12px;white-space:nowrap}.adm-filters .adm-sortfix{flex:0 1 200px}
+.adm-thumb-wide{width:120px;height:60px}.adm-thumb-wide img{object-fit:cover}
+.adm-table tr.is-off{opacity:.55}
+.adm-linkbtn:disabled{opacity:.3;cursor:not-allowed;text-decoration:none}

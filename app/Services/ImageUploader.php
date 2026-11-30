@@ -17,9 +17,12 @@ final class ImageUploader
     public const MAX_SIDE  = 2000;                // cạnh dài tối đa sau khi xử lý (px)
     public const MIN_SIDE  = 80;                  // ảnh nhỏ hơn thì quá mờ để làm ảnh sản phẩm
     public const MAX_PIXELS = 40_000_000;         // chống "bom giải nén" (ảnh nhỏ KB nhưng hàng trăm triệu điểm ảnh)
-    public const DIRS = ['products', 'categories', 'brands', 'sports'];
+    public const DIRS = ['products', 'categories', 'brands', 'sports', 'banners'];
 
     private const TYPES = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
+    private const AVIF = 19;   // IMAGETYPE_AVIF (PHP 8.1+). AVIF không lưu nguyên bản mà được đổi sang WEBP/JPG để mọi trình duyệt đều hiển thị.
+
+    private static function avifReady(): bool { return function_exists('imagecreatefromavif'); }
 
     public static function root(): string { return BASE_PATH . '/public/uploads'; }
 
@@ -45,7 +48,7 @@ final class ImageUploader
      * Kiểm tra + lưu một ảnh. @return string đường dẫn tương đối để lưu DB, ví dụ products/sz045-3f9a....jpg
      * @throws CatalogException khi ảnh không hợp lệ (message cho người dùng)
      */
-    public static function store(array $file, string $dir, string $prefix): string
+    public static function store(array $file, string $dir, string $prefix, int $minWidth = 0): string
     {
         if (!in_array($dir, self::DIRS, true)) { throw new \InvalidArgumentException('Thư mục upload không hợp lệ'); }
         $label = self::label($file);
@@ -66,14 +69,17 @@ final class ImageUploader
 
         // Loại ảnh theo nội dung thật. Cả getimagesize và finfo (nếu có) đều phải khớp danh sách cho phép.
         $info = @getimagesize($tmp);
-        if (!$info || !isset(self::TYPES[$info[2]])) { throw new CatalogException("File $label không phải ảnh JPG, PNG hoặc WEBP hợp lệ."); }
-        [$mime, $ext] = self::TYPES[$info[2]];
+        $isAvif = $info && (int) $info[2] === self::AVIF;
+        if ($isAvif && !self::avifReady()) { throw new CatalogException("PHP trên máy chủ chưa hỗ trợ ảnh AVIF ($label). Hãy đổi ảnh sang JPG/PNG/WEBP (ví dụ bằng squoosh.app) rồi tải lại."); }
+        if (!$info || (!isset(self::TYPES[$info[2]]) && !$isAvif)) { throw new CatalogException("File $label không phải ảnh JPG, PNG, WEBP hoặc AVIF hợp lệ."); }
+        [$mime, $ext] = $isAvif ? ['image/avif', function_exists('imagewebp') ? 'webp' : 'jpg'] : self::TYPES[$info[2]];
         if (class_exists(\finfo::class)) {
             $real = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp);
             if ($real !== $mime) { throw new CatalogException("Nội dung file $label không khớp định dạng ảnh."); }
         }
         [$w, $h] = [(int) $info[0], (int) $info[1]];
         if ($w < self::MIN_SIDE || $h < self::MIN_SIDE) { throw new CatalogException("Ảnh $label quá nhỏ ($w×$h). Cần tối thiểu " . self::MIN_SIDE . '×' . self::MIN_SIDE . ' px.'); }
+        if ($minWidth > 0 && $w < $minWidth) { throw new CatalogException("Ảnh $label rộng $w px, cần tối thiểu $minWidth px để không bị vỡ nét."); }
         if ($w * $h > self::MAX_PIXELS) { throw new CatalogException("Ảnh $label có kích thước quá lớn ($w×$h px)."); }
 
         $folder = self::root() . '/' . $dir;
@@ -83,7 +89,8 @@ final class ImageUploader
         $name = substr($prefix, 0, 40) . '-' . bin2hex(random_bytes(8)) . '.' . $ext;
         $dest = $folder . '/' . $name;
 
-        if (!self::reencode($tmp, (int) $info[2], $dest, $w, $h)) {
+        if (!self::reencode($tmp, (int) $info[2], $dest, $w, $h, $ext)) {
+            if ($isAvif) { throw new CatalogException("Không chuyển được ảnh AVIF $label sang $ext. Hãy đổi sang JPG/PNG/WEBP rồi tải lại."); }
             // Không có GD (hoặc GD không hỗ trợ định dạng): vẫn an toàn vì đã kiểm tra nội dung thật và thư mục upload không chạy được script.
             if (!@move_uploaded_file($tmp, $dest)) { throw new CatalogException("Không lưu được ảnh $label."); }
         }
@@ -91,17 +98,19 @@ final class ImageUploader
         return $dir . '/' . $name;
     }
 
-    private static function reencode(string $src, int $type, string $dest, int $w, int $h): bool
+    private static function reencode(string $src, int $srcType, string $dest, int $w, int $h, string $outExt): bool
     {
         if (!function_exists('imagecreatetruecolor')) { return false; }
-        $img = match ($type) {
+        $img = match ($srcType) {
             IMAGETYPE_JPEG => function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($src) : false,
             IMAGETYPE_PNG  => function_exists('imagecreatefrompng') ? @imagecreatefrompng($src) : false,
             IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($src) : false,
+            self::AVIF => self::avifReady() ? @imagecreatefromavif($src) : false,
             default => false,
         };
         if (!$img) { return false; }
-        if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+        $type = match ($outExt) { 'jpg' => IMAGETYPE_JPEG, 'png' => IMAGETYPE_PNG, default => IMAGETYPE_WEBP };   // định dạng ghi ra
+        if ($type === IMAGETYPE_JPEG && $outExt === 'jpg' && $srcType === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
             $exif = @exif_read_data($src);
             $rot = match ((int) ($exif['Orientation'] ?? 1)) { 3 => 180, 6 => -90, 8 => 90, default => 0 };
             if ($rot !== 0 && ($r = @imagerotate($img, $rot, 0))) { $img = $r; [$w, $h] = [imagesx($img), imagesy($img)]; }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Controllers\AccountController;
+use App\Controllers\Admin\BannerController;
 use App\Controllers\Admin\CatalogController as AdminCatalogController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\InventoryController;
@@ -98,5 +99,15 @@ $router->group(['middleware' => ['csrf']], function ($r) {
         $r->post('/products/{id:\d+}/images/{iid:\d+}/move', [AdminProductController::class, 'imageMove'], ['perm:products.manage']);
         $r->post('/products/{id:\d+}/images/{iid:\d+}/delete', [AdminProductController::class, 'imageDelete'], ['perm:products.manage']);
         $r->post('/products/{id:\d+}/specs', [AdminProductController::class, 'specsSave'], ['perm:products.manage']);
+
+        // Banner trang chủ (settings.manage)
+        $r->get('/banners', [BannerController::class, 'index'], ['perm:settings.manage']);
+        $r->get('/banners/create', [BannerController::class, 'create'], ['perm:settings.manage']);
+        $r->post('/banners', [BannerController::class, 'store'], ['perm:settings.manage']);
+        $r->get('/banners/{id:\d+}/edit', [BannerController::class, 'edit'], ['perm:settings.manage']);
+        $r->post('/banners/{id:\d+}', [BannerController::class, 'update'], ['perm:settings.manage']);
+        $r->post('/banners/{id:\d+}/toggle', [BannerController::class, 'toggle'], ['perm:settings.manage']);
+        $r->post('/banners/{id:\d+}/move', [BannerController::class, 'move'], ['perm:settings.manage']);
+        $r->post('/banners/{id:\d+}/delete', [BannerController::class, 'destroy'], ['perm:settings.manage']);
     });
 });

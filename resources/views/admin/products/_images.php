@@ -11,8 +11,8 @@ $inVariants = array_unique(array_map(static fn($v) => (int) $v['color_id'], $var
     <?= csrf_field() ?>
     <label class="adm-drop" for="up-files" data-drop>
       <strong>Kéo thả ảnh vào đây hoặc bấm để chọn</strong>
-      <span>JPG, PNG, WEBP · tối đa 5 MB mỗi ảnh · tối đa 10 ảnh mỗi lượt · tối thiểu 80×80 px</span>
-      <input id="up-files" type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple data-max-mb="5" data-max-files="10">
+      <span>JPG, PNG, WEBP, AVIF · tối đa 5 MB mỗi ảnh · tối đa 10 ảnh mỗi lượt · tối thiểu 80×80 px</span>
+      <input id="up-files" type="file" name="images[]" accept="image/jpeg,image/png,image/webp,image/avif" multiple data-max-mb="5" data-max-files="10">
     </label>
     <div class="adm-previews" id="upPreview" aria-live="polite"></div>
     <div class="adm-row2">

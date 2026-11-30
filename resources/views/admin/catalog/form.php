@@ -57,12 +57,12 @@ $img = $cfg['image'] ? ($row[$cfg['image']] ?? null) : null;
       <?php endif; ?>
 
       <?php if ($cfg['image']): ?>
-        <label for="f-img"><?= $type === 'brands' ? 'Logo' : 'Ảnh' ?> <span class="text-muted">(JPG, PNG, WEBP · tối đa 5 MB)</span></label>
+        <label for="f-img"><?= $type === 'brands' ? 'Logo' : 'Ảnh' ?> <span class="text-muted">(JPG, PNG, WEBP, AVIF · tối đa 5 MB)</span></label>
         <?php if ($img): ?>
           <div class="adm-curimg"><span class="adm-thumb is-lg"><img src="<?= e(upload_url($img)) ?>" alt="Ảnh hiện tại" width="72" height="72"></span>
             <label class="adm-check"><input type="checkbox" name="remove_image" value="1"><span>Xóa ảnh hiện tại</span></label></div>
         <?php endif; ?>
-        <input class="sz-input adm-file" id="f-img" type="file" name="image_file" accept="image/jpeg,image/png,image/webp" data-max-mb="5">
+        <input class="sz-input adm-file" id="f-img" type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/avif" data-max-mb="5">
         <div class="adm-help"><?= $img ? 'Chọn file mới để thay ảnh hiện tại.' : 'Chưa có ảnh: website sẽ dùng ảnh tạm.' ?></div>
       <?php endif; ?>
 
