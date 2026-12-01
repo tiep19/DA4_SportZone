@@ -135,6 +135,89 @@ body.sz-admin{
 .adm-table td.up{color:var(--ok)}.adm-table td.down{color:var(--bad)}
 @media (max-width:991px){.adm-grid2{grid-template-columns:1fr}}
 
+/* ---- Bước 4: danh mục, sản phẩm, biến thể, ảnh ---- */
+.adm-cardhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.adm-cardhead h2{margin:0;padding:0;border:0}
+.adm-note{color:var(--mute);font-size:13px;margin:0 0 16px;max-width:78ch}
+.adm-help{color:var(--mute);font-size:12px;margin:-4px 0 10px}
+.adm-help.is-err,.adm-err{color:var(--bad)}
+.adm-err{font-size:12.5px;margin:-6px 0 10px}
+.adm-req{color:var(--accent-l)}
+.adm-form textarea.sz-input{height:auto;padding:10px 14px;line-height:1.5;resize:vertical}
+.adm-form select.sz-input,.adm-form input.sz-input{margin-bottom:10px}
+.adm-fieldset{border:0;margin:0;padding:0;min-width:0}
+.adm-row2{display:grid;grid-template-columns:1fr 2fr;gap:14px}
+.adm-row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.adm-formfoot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}
+.adm-sticky{position:sticky;bottom:0;background:var(--paper);padding:14px 0;border-top:1px solid var(--line);margin-top:20px;z-index:5}
+.adm-check{display:flex!important;align-items:center;gap:10px;font-size:13.5px!important;font-weight:500!important;color:var(--ink)!important;margin:6px 0 12px!important;cursor:pointer}
+.adm-check input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.adm-switch{position:relative;display:inline-block;width:38px;height:22px;margin:0!important}
+.adm-switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+.adm-switch span{position:absolute;inset:0;background:#2E2E2A;border:1px solid var(--line);transition:background-color .2s}
+.adm-switch span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;background:var(--mute);transition:transform .2s,background-color .2s}
+.adm-switch input:checked + span{background:rgba(76,178,124,.25);border-color:var(--ok)}
+.adm-switch input:checked + span::after{transform:translateX(16px);background:var(--ok)}
+.adm-switch input:focus-visible + span{outline:2px solid var(--accent-l);outline-offset:2px}
+.adm-switch input:disabled{cursor:not-allowed}
+.adm-thumb{display:inline-block;width:44px;height:44px;background:#fff;border:1px solid var(--line);overflow:hidden;vertical-align:middle}
+.adm-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.adm-thumb.is-lg{width:72px;height:72px}
+.adm-sw{display:inline-block;width:14px;height:14px;background:var(--c);border:1px solid #555;vertical-align:-2px}
+.adm-indent{color:var(--mute);margin-right:8px}
+.adm-actions{white-space:nowrap}
+.adm-actions > *{margin-left:12px}
+.adm-inline{display:inline-block;margin:0}
+.adm-linkbtn{background:none;border:0;padding:0;color:var(--ink);font:600 13.5px/1 var(--font-body);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px;cursor:pointer}
+.adm-linkbtn:hover{color:var(--accent-l)}
+.adm-linkbtn.is-danger{color:var(--bad);text-decoration-color:var(--bad)}
+.adm-linkbtn:focus-visible,.adm-link:focus-visible{outline:2px solid var(--accent-l);outline-offset:3px}
+.adm-alert{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#1E1A10;border:1px solid #4A3E1C;color:#E3C27E;padding:12px 16px;margin-bottom:20px;font-size:13.5px}
+.adm-alert.is-bad{background:#221413;border-color:#5A2A27;color:#F0A8A2}
+.adm-curimg{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.adm-file{height:auto!important;padding:10px 14px!important}
+.adm-colorpick{display:flex;gap:10px;align-items:center}
+.adm-colorpick input[type=color]{width:48px;height:42px;padding:2px;background:transparent;border:1px solid var(--ink-2);cursor:pointer}
+.adm-colorpick .sz-input{margin:0}
+.adm-tips{margin:0;padding-left:18px;color:var(--ink-2);display:grid;gap:8px;font-size:13px}
+.adm-zone-row{display:flex;flex-wrap:wrap;gap:12px}
+.adm-danger-zone{margin-top:20px}
+.adm-products td{vertical-align:middle}
+.adm-vtable td{vertical-align:middle;padding:8px}
+.adm-vtable tr.is-off{opacity:.55}
+.adm-cell{height:36px!important;margin:0!important;padding:0 8px!important;font-size:13px;min-width:90px}
+.adm-cell.num{text-align:right}.adm-cell.narrow{min-width:64px;width:74px}
+.adm-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.adm-chips-h{flex:0 0 100%;font-size:12px;color:var(--mute)}
+.adm-chip{display:inline-flex!important;align-items:center;gap:7px;margin:0!important;border:1px solid var(--line);padding:7px 12px;cursor:pointer;font-size:13px!important;font-weight:500!important;color:var(--ink)!important;background:var(--paper)}
+.adm-chip input{accent-color:var(--accent);margin:0}
+.adm-chip:has(input:checked){border-color:var(--accent);background:#1A1A17}
+.adm-chip:hover{border-color:var(--ink-2)}
+.adm-drop{display:flex!important;flex-direction:column;gap:6px;align-items:center;justify-content:center;text-align:center;border:2px dashed var(--ink-2);padding:28px 16px;cursor:pointer;color:var(--ink)!important;margin:0 0 12px!important;transition:border-color .2s,background-color .2s}
+.adm-drop strong{font-size:15px}.adm-drop span{font-size:12px;color:var(--mute);font-weight:400}
+.adm-drop:hover,.adm-drop.is-over{border-color:var(--accent);background:#1A1A17}
+.adm-drop input{position:absolute;width:1px;height:1px;opacity:0}
+.adm-drop:focus-within{outline:2px solid var(--accent-l);outline-offset:2px}
+.adm-previews{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.adm-previews img{width:72px;height:72px;object-fit:cover;border:1px solid var(--line);background:#fff}
+.adm-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.adm-gi{margin:0;border:1px solid var(--line);background:var(--paper)}
+.adm-gi.is-primary{border-color:var(--accent)}
+.adm-gimg{display:block;aspect-ratio:1;background:#fff}
+.adm-gimg img{width:100%;height:100%;object-fit:contain;display:block}
+.adm-gi figcaption{padding:12px;display:grid;gap:10px}
+.adm-gbadges{display:flex;gap:6px;flex-wrap:wrap}
+.adm-gform{display:grid;gap:6px}
+.adm-gform .sz-btn{min-height:34px}
+.adm-gactions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.adm-specrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:10px;align-items:start;margin-bottom:2px}
+@media (max-width:991px){.adm-row2,.adm-row4{grid-template-columns:1fr 1fr}.adm-specrow{grid-template-columns:1fr}}
+@media (max-width:575px){.adm-row2,.adm-row4{grid-template-columns:1fr}}
+.adm-link.small{font-size:12px;white-space:nowrap}.adm-filters .adm-sortfix{flex:0 1 200px}
+.adm-thumb-wide{width:120px;height:60px}.adm-thumb-wide img{object-fit:cover}
+.adm-table tr.is-off{opacity:.55}
+.adm-linkbtn:disabled{opacity:.3;cursor:not-allowed;text-decoration:none}
+
 /* ---- Bước 9: dịch vụ in áo ---- */
 .adm-prev{display:block;width:100%;max-width:520px;aspect-ratio:12/7;object-fit:cover;border:1px solid var(--line);background:#F4F6FA}
 .adm-thumb{width:72px;height:42px;object-fit:cover;border:1px solid var(--line);background:#F4F6FA;display:block}

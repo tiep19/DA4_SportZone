@@ -52,7 +52,17 @@ final class ProductController
         $images = array_map(fn($i) => ['src' => upload_url($i['path']), 'color' => $i['color_id'] !== null ? (int) $i['color_id'] : null, 'alt' => $i['alt'] ?: $p['name']], $p['images']);
         $totalStock = array_sum(array_column($variants, 'stock'));
 
+        // Bước 10: người đã mua (đơn đã giao) và chưa đánh giá thì được viết đánh giá
+        $uid = (int) (auth()->id() ?? 0);
+        $rvRepo = new \App\Repositories\ReviewRepository();
+        $reviewState = ['can' => false, 'mine' => null];
+        if ($uid > 0) {
+            $reviewState['mine'] = $rvRepo->findByUserProduct($uid, (int) $p['id']);
+            $reviewState['can'] = $reviewState['mine'] === null && $rvRepo->deliveredOrderFor($uid, (int) $p['id']) !== null;
+        }
+
         return view('products/show', [
+            'reviewState' => $reviewState,
             'title' => $p['name'] . ' | SPORTZONE',
             'p' => $p, 'variants' => $variants, 'colors' => array_values($colors), 'sizes' => array_values($sizes),
             'defaultColor' => $defaultColor, 'images' => $images, 'totalStock' => $totalStock,
