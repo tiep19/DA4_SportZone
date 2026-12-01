@@ -135,6 +135,89 @@ body.sz-admin{
 .adm-table td.up{color:var(--ok)}.adm-table td.down{color:var(--bad)}
 @media (max-width:991px){.adm-grid2{grid-template-columns:1fr}}
 
+/* ---- Bước 4: danh mục, sản phẩm, biến thể, ảnh ---- */
+.adm-cardhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.adm-cardhead h2{margin:0;padding:0;border:0}
+.adm-note{color:var(--mute);font-size:13px;margin:0 0 16px;max-width:78ch}
+.adm-help{color:var(--mute);font-size:12px;margin:-4px 0 10px}
+.adm-help.is-err,.adm-err{color:var(--bad)}
+.adm-err{font-size:12.5px;margin:-6px 0 10px}
+.adm-req{color:var(--accent-l)}
+.adm-form textarea.sz-input{height:auto;padding:10px 14px;line-height:1.5;resize:vertical}
+.adm-form select.sz-input,.adm-form input.sz-input{margin-bottom:10px}
+.adm-fieldset{border:0;margin:0;padding:0;min-width:0}
+.adm-row2{display:grid;grid-template-columns:1fr 2fr;gap:14px}
+.adm-row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.adm-formfoot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}
+.adm-sticky{position:sticky;bottom:0;background:var(--paper);padding:14px 0;border-top:1px solid var(--line);margin-top:20px;z-index:5}
+.adm-check{display:flex!important;align-items:center;gap:10px;font-size:13.5px!important;font-weight:500!important;color:var(--ink)!important;margin:6px 0 12px!important;cursor:pointer}
+.adm-check input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.adm-switch{position:relative;display:inline-block;width:38px;height:22px;margin:0!important}
+.adm-switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+.adm-switch span{position:absolute;inset:0;background:#2E2E2A;border:1px solid var(--line);transition:background-color .2s}
+.adm-switch span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;background:var(--mute);transition:transform .2s,background-color .2s}
+.adm-switch input:checked + span{background:rgba(76,178,124,.25);border-color:var(--ok)}
+.adm-switch input:checked + span::after{transform:translateX(16px);background:var(--ok)}
+.adm-switch input:focus-visible + span{outline:2px solid var(--accent-l);outline-offset:2px}
+.adm-switch input:disabled{cursor:not-allowed}
+.adm-thumb{display:inline-block;width:44px;height:44px;background:#fff;border:1px solid var(--line);overflow:hidden;vertical-align:middle}
+.adm-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.adm-thumb.is-lg{width:72px;height:72px}
+.adm-sw{display:inline-block;width:14px;height:14px;background:var(--c);border:1px solid #555;vertical-align:-2px}
+.adm-indent{color:var(--mute);margin-right:8px}
+.adm-actions{white-space:nowrap}
+.adm-actions > *{margin-left:12px}
+.adm-inline{display:inline-block;margin:0}
+.adm-linkbtn{background:none;border:0;padding:0;color:var(--ink);font:600 13.5px/1 var(--font-body);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px;cursor:pointer}
+.adm-linkbtn:hover{color:var(--accent-l)}
+.adm-linkbtn.is-danger{color:var(--bad);text-decoration-color:var(--bad)}
+.adm-linkbtn:focus-visible,.adm-link:focus-visible{outline:2px solid var(--accent-l);outline-offset:3px}
+.adm-alert{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#1E1A10;border:1px solid #4A3E1C;color:#E3C27E;padding:12px 16px;margin-bottom:20px;font-size:13.5px}
+.adm-alert.is-bad{background:#221413;border-color:#5A2A27;color:#F0A8A2}
+.adm-curimg{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.adm-file{height:auto!important;padding:10px 14px!important}
+.adm-colorpick{display:flex;gap:10px;align-items:center}
+.adm-colorpick input[type=color]{width:48px;height:42px;padding:2px;background:transparent;border:1px solid var(--ink-2);cursor:pointer}
+.adm-colorpick .sz-input{margin:0}
+.adm-tips{margin:0;padding-left:18px;color:var(--ink-2);display:grid;gap:8px;font-size:13px}
+.adm-zone-row{display:flex;flex-wrap:wrap;gap:12px}
+.adm-danger-zone{margin-top:20px}
+.adm-products td{vertical-align:middle}
+.adm-vtable td{vertical-align:middle;padding:8px}
+.adm-vtable tr.is-off{opacity:.55}
+.adm-cell{height:36px!important;margin:0!important;padding:0 8px!important;font-size:13px;min-width:90px}
+.adm-cell.num{text-align:right}.adm-cell.narrow{min-width:64px;width:74px}
+.adm-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.adm-chips-h{flex:0 0 100%;font-size:12px;color:var(--mute)}
+.adm-chip{display:inline-flex!important;align-items:center;gap:7px;margin:0!important;border:1px solid var(--line);padding:7px 12px;cursor:pointer;font-size:13px!important;font-weight:500!important;color:var(--ink)!important;background:var(--paper)}
+.adm-chip input{accent-color:var(--accent);margin:0}
+.adm-chip:has(input:checked){border-color:var(--accent);background:#1A1A17}
+.adm-chip:hover{border-color:var(--ink-2)}
+.adm-drop{display:flex!important;flex-direction:column;gap:6px;align-items:center;justify-content:center;text-align:center;border:2px dashed var(--ink-2);padding:28px 16px;cursor:pointer;color:var(--ink)!important;margin:0 0 12px!important;transition:border-color .2s,background-color .2s}
+.adm-drop strong{font-size:15px}.adm-drop span{font-size:12px;color:var(--mute);font-weight:400}
+.adm-drop:hover,.adm-drop.is-over{border-color:var(--accent);background:#1A1A17}
+.adm-drop input{position:absolute;width:1px;height:1px;opacity:0}
+.adm-drop:focus-within{outline:2px solid var(--accent-l);outline-offset:2px}
+.adm-previews{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.adm-previews img{width:72px;height:72px;object-fit:cover;border:1px solid var(--line);background:#fff}
+.adm-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.adm-gi{margin:0;border:1px solid var(--line);background:var(--paper)}
+.adm-gi.is-primary{border-color:var(--accent)}
+.adm-gimg{display:block;aspect-ratio:1;background:#fff}
+.adm-gimg img{width:100%;height:100%;object-fit:contain;display:block}
+.adm-gi figcaption{padding:12px;display:grid;gap:10px}
+.adm-gbadges{display:flex;gap:6px;flex-wrap:wrap}
+.adm-gform{display:grid;gap:6px}
+.adm-gform .sz-btn{min-height:34px}
+.adm-gactions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.adm-specrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:10px;align-items:start;margin-bottom:2px}
+@media (max-width:991px){.adm-row2,.adm-row4{grid-template-columns:1fr 1fr}.adm-specrow{grid-template-columns:1fr}}
+@media (max-width:575px){.adm-row2,.adm-row4{grid-template-columns:1fr}}
+.adm-link.small{font-size:12px;white-space:nowrap}.adm-filters .adm-sortfix{flex:0 1 200px}
+.adm-thumb-wide{width:120px;height:60px}.adm-thumb-wide img{object-fit:cover}
+.adm-table tr.is-off{opacity:.55}
+.adm-linkbtn:disabled{opacity:.3;cursor:not-allowed;text-decoration:none}
+
 /* ---- Bước 9: dịch vụ in áo ---- */
 .adm-prev{display:block;width:100%;max-width:520px;aspect-ratio:12/7;object-fit:cover;border:1px solid var(--line);background:#F4F6FA}
 .adm-thumb{width:72px;height:42px;object-fit:cover;border:1px solid var(--line);background:#F4F6FA;display:block}
@@ -143,3 +226,59 @@ body.sz-admin{
 .adm-actions-row{display:grid;gap:18px}
 .adm-actions-row form{padding-top:16px;border-top:1px solid var(--line)}
 .adm-actions-row form:first-child{padding-top:0;border-top:0}
+
+/* ============================================================
+   Giao diện quản trị – nhận diện riêng của SPORTZONE
+   Xanh navy (màu thương hiệu) + cam đỏ làm điểm nhấn; thẻ có viền màu, bảng dễ đọc, form rõ ràng.
+   ============================================================ */
+body.sz-admin{--adm-navy:#0E1A33;--adm-navy-2:#15243F;--adm-accent:#FF6A3D;--adm-glow:rgba(255,106,61,.16)}
+.sz-admin .adm-side{background:linear-gradient(180deg,#0B1628 0%,#111F3A 100%);border-right:1px solid #1F2E4D}
+.sz-admin .adm-side .adm-brand span{letter-spacing:.04em}
+.sz-admin .adm-side a.on,.sz-admin .adm-side a[aria-current="page"]{background:linear-gradient(90deg,rgba(255,106,61,.18),rgba(255,106,61,0));box-shadow:inset 3px 0 0 var(--adm-accent)}
+.sz-admin .adm-card{background:linear-gradient(180deg,#171B26 0%,#121620 100%);border:1px solid #232B3D;border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 30px -18px rgba(0,0,0,.6);position:relative}
+.sz-admin .adm-card>h2:first-child,.sz-admin .adm-card>h3:first-child{padding-left:14px;position:relative}
+.sz-admin .adm-card>h2:first-child::before,.sz-admin .adm-card>h3:first-child::before{content:"";position:absolute;left:0;top:.2em;bottom:.2em;width:4px;border-radius:2px;background:var(--adm-accent)}
+.sz-admin .adm-table thead th{background:#0E1424;color:#8FA3C7;font-size:11px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #26324D}
+.sz-admin .adm-table tbody tr{transition:background .15s}
+.sz-admin .adm-table tbody tr:hover{background:rgba(255,106,61,.05)}
+.sz-admin .adm-table td{border-bottom:1px solid #1C2538}
+.sz-admin .adm-tabs a{border-radius:999px;margin-right:6px}
+.sz-admin .adm-tabs a.on{background:var(--adm-accent);color:#fff;border-color:var(--adm-accent)}
+.sz-admin .adm-linkbtn{color:#7FB4FF}
+.sz-admin .adm-linkbtn.is-danger{color:#FF8B82}
+/* Form: nhãn rõ, ô nhập có viền và vòng sáng khi chọn */
+.sz-admin .sz-field label,.sz-admin .adm-form label,.sz-admin label{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#AAB7D0;margin-bottom:6px}
+.sz-admin .sz-input,.sz-admin select.sz-input,.sz-admin textarea.sz-input{background:#0C1322;border:1px solid #2A3756;border-radius:9px;color:#EDF1F9}
+.sz-admin .sz-input::placeholder{color:#5F6F8F}
+.sz-admin .sz-input:hover{border-color:#3C4E78}
+.sz-admin .sz-input:focus{border-color:var(--adm-accent);box-shadow:0 0 0 3px var(--adm-glow)}
+/* Thẻ KPI: viền màu bên trái theo nhóm */
+.sz-admin .adm-kpi,.sz-admin .adm-sum>div{position:relative}
+.sz-admin .adm-sum>div::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:2px;background:#2D3B5C}
+.sz-admin .adm-sum>div:nth-child(1)::before{background:var(--adm-accent)}
+.sz-admin .adm-sum>div:nth-child(2)::before{background:#4C8DFF}
+.sz-admin .adm-sum>div:nth-child(3)::before{background:#4CB27C}
+.sz-admin .adm-sum>div:nth-child(4)::before{background:#D9A441}
+/* Khung biểu đồ tròn */
+.sz-admin .chart-box{display:flex;justify-content:center}
+.sz-admin .chart-box canvas{max-width:100%}
+
+/* Nhãn trạng thái trong quản trị: dạng viên thuốc, nền tô nhạt, có chấm màu – nổi bật và dễ quét bằng mắt */
+.sz-admin .sz-badge{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-radius:999px;padding:5px 12px 5px 10px;font-size:11px;font-weight:700;letter-spacing:.08em;line-height:1.2;background:rgba(255,255,255,.05);color:var(--ink-2);white-space:nowrap}
+.sz-admin .sz-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.sz-admin .sz-badge.is-ok{color:#5FD39A;background:rgba(76,178,124,.14);border-color:rgba(76,178,124,.35)}
+.sz-admin .sz-badge.is-warn{color:#F5BE5C;background:rgba(217,164,65,.16);border-color:rgba(217,164,65,.40)}
+.sz-admin .sz-badge.is-bad{color:#FF8E86;background:rgba(229,100,92,.15);border-color:rgba(229,100,92,.40)}
+.sz-admin .sz-badge.is-info{color:#9CC3FF;background:rgba(76,141,255,.14);border-color:rgba(76,141,255,.36)}
+.sz-admin .sz-badge.is-blue{color:#7FB4FF;background:rgba(76,141,255,.16);border-color:rgba(76,141,255,.42)}
+.sz-admin .sz-badge.is-violet{color:#C7A6FF;background:rgba(155,108,255,.16);border-color:rgba(155,108,255,.42)}
+.sz-admin .sz-badge.is-accent{color:#FFA07F;background:rgba(255,106,61,.16);border-color:rgba(255,106,61,.42)}
+
+/* Nút thao tác trong bảng quản trị (Duyệt, Từ chối, Hoàn tất…): dạng nút rõ ràng, không còn là chữ gạch chân */
+.sz-admin .adm-linkbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 14px;margin:2px 4px 2px 0;border-radius:999px;border:1px solid rgba(127,180,255,.55);background:rgba(76,141,255,.16);color:#A9CBFF;font-size:12px;font-weight:700;letter-spacing:.05em;text-decoration:none;cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .1s}
+.sz-admin .adm-linkbtn:hover{background:#4C8DFF;border-color:#4C8DFF;color:#fff}
+.sz-admin .adm-linkbtn:active{transform:scale(.97)}
+.sz-admin .adm-linkbtn:focus-visible{outline:2px solid #9CC3FF;outline-offset:2px}
+.sz-admin .adm-linkbtn.is-danger{border-color:rgba(255,142,134,.55);background:rgba(229,100,92,.15);color:#FFA49D}
+.sz-admin .adm-linkbtn.is-danger:hover{background:#E5645C;border-color:#E5645C;color:#fff}
+.sz-admin .adm-inline{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

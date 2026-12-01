@@ -44,6 +44,9 @@ $sel = static fn(mixed $cur, mixed $id): string => (string) $cur === (string) $i
         <label for="p-sport">Môn thể thao</label>
         <select class="<?= $cls('sport_id') ?>" id="p-sport" name="sport_id"><option value="">— Không có —</option>
           <?php foreach ($opts['sports'] as $s): ?><option value="<?= (int) $s['id'] ?>" <?= $sel($val('sport_id'), $s['id']) ?>><?= e($s['name']) ?><?= (int) $s['is_active'] ? '' : ' (đang ẩn)' ?></option><?php endforeach; ?></select><?= $err('sport_id') ?>
+        <label for="p-gender">Đối tượng (bộ lọc Giới tính)</label>
+        <select class="<?= $cls('target_gender') ?>" id="p-gender" name="target_gender"><option value="">— Chưa xác định —</option>
+          <?php foreach (['men' => 'Nam', 'women' => 'Nữ', 'kids' => 'Trẻ em', 'unisex' => 'Unisex'] as $gk => $gl): ?><option value="<?= $gk ?>" <?= $sel($val('target_gender'), $gk) ?>><?= $gl ?></option><?php endforeach; ?></select><?= $err('target_gender') ?>
         <label for="p-guide">Bảng size tham khảo</label>
         <select class="<?= $cls('size_guide_id') ?>" id="p-guide" name="size_guide_id"><option value="">— Không có —</option>
           <?php foreach ($opts['guides'] as $g): ?><option value="<?= (int) $g['id'] ?>" <?= $sel($val('size_guide_id'), $g['id']) ?>><?= e($g['name']) ?></option><?php endforeach; ?></select><?= $err('size_guide_id') ?>

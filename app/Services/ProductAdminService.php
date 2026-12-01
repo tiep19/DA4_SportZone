@@ -84,6 +84,9 @@ final class ProductAdminService
             $errors['sale_price'][] = 'Giá khuyến mãi phải nhỏ hơn giá gốc.';
         }
         $d['is_featured'] = !empty($in['is_featured']) ? 1 : 0;
+        $tg = (string) ($in['target_gender'] ?? '');
+        if (!in_array($tg, ['', 'men', 'women', 'kids', 'unisex'], true)) { $errors['target_gender'][] = 'Đối tượng không hợp lệ.'; }
+        $d['target_gender'] = $tg === '' ? null : $tg;
         foreach (['brand_id', 'sport_id', 'size_guide_id', 'sale_price'] as $k) { $d[$k] = ($d[$k] ?? null) === null ? null : (int) $d[$k]; }
         foreach (['short_description', 'description', 'warranty_policy'] as $k) { $d[$k] = ($d[$k] ?? '') === '' ? null : str_replace(["\r\n", "\r"], "\n", (string) $d[$k]); }
         if (isset($d['category_id'])) { $d['category_id'] = (int) $d['category_id']; }

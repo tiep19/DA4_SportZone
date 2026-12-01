@@ -6,6 +6,7 @@ $initial = mb_strtoupper(mb_substr((string) end($words), 0, 1)) ?: 'S';
 <div class="sz-page"><div class="sz-wrap">
   <p class="eyebrow"><b>Hồ sơ</b></p>
   <h1>Tài khoản của tôi</h1>
+  <p><a href="<?= e(url('/account/orders')) ?>">Đơn hàng của tôi</a> · <a href="<?= e(url('/account/wishlist')) ?>">Sản phẩm yêu thích</a> · <a href="<?= e(url('/account/addresses')) ?>">Sổ địa chỉ</a></p>
   <div class="sz-player">
     <div class="av" aria-hidden="true"><?= e($initial) ?></div>
     <div class="who"><strong><?= e($u['full_name']) ?></strong><span><?= e($u['email']) ?></span></div>

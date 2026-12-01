@@ -20,6 +20,20 @@ $inv = fn(string $k) => has_error($k) ? ' is-invalid' : '';
     <input type="hidden" name="checkout_token" value="<?= e($token) ?>">
 
     <div class="co-main">
+      <?php if (!empty($savedAddrs)): ?>
+      <div class="co-saved">
+        <p class="co-saved-title">Dùng địa chỉ đã lưu</p>
+        <div class="co-saved-list">
+          <?php foreach ($savedAddrs as $sa): ?>
+          <a class="co-saved-item<?= (int) $sa['id'] === $currentAddrId ? ' is-current' : '' ?>" href="<?= e(url('/checkout?address=' . (int) $sa['id'])) ?>">
+            <strong><?= e($sa['receiver_name']) ?></strong> · <?= e($sa['phone']) ?><?= (int) $sa['is_default'] === 1 ? ' · <span class="sz-badge is-ok">Mặc định</span>' : '' ?><br>
+            <small><?= e($sa['address_line']) ?>, <?= e($sa['ward_text']) ?>, <?= e($sa['province_name']) ?></small>
+          </a>
+          <?php endforeach; ?>
+        </div>
+        <p class="text-muted" style="margin:10px 0 0">Quản lý địa chỉ tại <a href="<?= e(url('/account/addresses')) ?>">Sổ địa chỉ</a>.</p>
+      </div>
+      <?php endif; ?>
       <?php if (auth()->guest()): ?>
       <p class="co-guest">Bạn đang đặt hàng không cần tài khoản. <a class="sz-link" href="<?= e(url('/login')) ?>">Đăng nhập</a> để dùng mã dành riêng cho thành viên.</p>
       <?php endif; ?>

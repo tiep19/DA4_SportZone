@@ -62,7 +62,7 @@ final class CustomDesignController
         $cfg = [
             'designId' => $designId, 'saveUrl' => url('/custom-design/designs'), 'requestUrl' => $designId ? url('/custom-design/designs/' . $designId . '/request') : null,
             'state' => $state, 'positions' => DesignService::POSITIONS,
-            'templates' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => $x['name'], 'style' => $x['style'], 'price' => (float) $x['base_price']], $this->repo->templates()),
+            'templates' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => $x['name'], 'style' => $x['style'], 'price' => (float) $x['base_price'], 'preview_image' => $x['preview_image'] ?? null, 'back_image' => $x['back_image'] ?? null], $this->repo->templates()),
             'materials' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => $x['name'], 'adjust' => (float) $x['price_adjust']], $this->repo->materials()),
             'collars' => array_map(fn($x) => ['id' => (int) $x['id'], 'code' => $x['code'], 'name' => $x['name'], 'adjust' => (float) $x['price_adjust']], $this->repo->collars()),
         ];

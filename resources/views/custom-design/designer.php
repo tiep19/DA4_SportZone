@@ -15,6 +15,8 @@
         <button type="button" role="tab" aria-selected="false" data-view="sleeves">Tay áo</button>
       </div>
       <div class="dz-canvas"><canvas id="dzCanvas" width="600" height="700" role="img" aria-label="Xem trước áo thiết kế"></canvas></div>
+      <ul class="dz-warn" id="dzWarn" role="status" hidden></ul>
+      <p class="dz-hint">Màu trên màn hình có thể lệch so với áo thật. Vui lòng xem bảng màu mẫu trước khi chọn.</p>
       <p class="dz-price">Giá tham khảo <b id="dzPrice">—</b> / áo <small>(báo giá chính thức do cửa hàng gửi)</small></p>
     </section>
 
@@ -27,7 +29,7 @@
       <fieldset class="dz-sec"><legend>Mẫu áo</legend>
         <div class="dz-chips" id="dzTemplates">
           <?php foreach ($cfg['templates'] as $t): ?>
-          <label class="dz-chip"><input type="radio" name="template_id" value="<?= (int) $t['id'] ?>" data-style="<?= e($t['style']) ?>" <?= (int) $t['id'] === (int) $s['template_id'] ? 'checked' : '' ?>><span><?= e($t['name']) ?></span></label>
+          <label class="dz-chip"><?php if (!empty($t['preview_image'])): ?><img class="dz-chip-img" src="<?= e(upload_url($t['preview_image'])) ?>" alt="" width="56" height="56" loading="lazy"><?php endif; ?><input type="radio" name="template_id" value="<?= (int) $t['id'] ?>" data-style="<?= e($t['style']) ?>" <?= !empty($t['preview_image']) ? 'data-photo="' . e(upload_url($t['preview_image'])) . '"' : '' ?> <?= !empty($t['back_image']) ? 'data-back="' . e(upload_url($t['back_image'])) . '"' : '' ?> <?= (int) $t['id'] === (int) $s['template_id'] ? 'checked' : '' ?>><span><?= e($t['name']) ?></span></label>
           <?php endforeach; ?>
         </div>
       </fieldset>

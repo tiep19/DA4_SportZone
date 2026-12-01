@@ -17,7 +17,7 @@ final class ImageUploader
     public const MAX_SIDE  = 2000;                // cạnh dài tối đa sau khi xử lý (px)
     public const MIN_SIDE  = 80;                  // ảnh nhỏ hơn thì quá mờ để làm ảnh sản phẩm
     public const MAX_PIXELS = 40_000_000;         // chống "bom giải nén" (ảnh nhỏ KB nhưng hàng trăm triệu điểm ảnh)
-    public const DIRS = ['products', 'categories', 'brands', 'sports', 'banners'];
+    public const DIRS = ['products', 'categories', 'brands', 'sports', 'banners', 'templates'];
 
     private const TYPES = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
     private const AVIF = 19;   // IMAGETYPE_AVIF (PHP 8.1+). AVIF không lưu nguyên bản mà được đổi sang WEBP/JPG để mọi trình duyệt đều hiển thị.
@@ -142,7 +142,7 @@ final class ImageUploader
     /** File này còn được dùng ở chỗ nào khác không (ảnh sản phẩm, logo, banner, mẫu áo, snapshot đơn hàng)? */
     public static function isReferenced(string $path): bool
     {
-        foreach ([['product_images', 'path'], ['categories', 'image'], ['brands', 'logo'], ['sports', 'image'], ['banners', 'image'], ['jersey_templates', 'preview_image'], ['order_items', 'image']] as [$t, $c]) {
+        foreach ([['product_images', 'path'], ['categories', 'image'], ['brands', 'logo'], ['sports', 'image'], ['banners', 'image'], ['jersey_templates', 'preview_image'], ['jersey_templates', 'back_image'], ['order_items', 'image']] as [$t, $c]) {
             if ((int) Database::value("SELECT COUNT(*) FROM `$t` WHERE `$c` = ?", [$path]) > 0) { return true; }
         }
         return false;

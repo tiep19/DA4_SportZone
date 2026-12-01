@@ -30,6 +30,20 @@ $badge = ['active' => ['Đang bán', 'is-ok'], 'draft' => ['Nháp', ''], 'hidden
   </form>
 
   <?php if ($res['items']): ?>
+  <form id="bulkGender" method="post" action="<?= e(url('/admin/products/bulk-gender')) ?>" class="adm-inline" style="margin-bottom:12px">
+    <?= csrf_field() ?>
+    <strong>Gán nhanh đối tượng:</strong>
+    <select class="sz-input" name="target_gender" aria-label="Đối tượng">
+      <option value="">— Chưa xác định —</option><option value="men">Nam</option><option value="women">Nữ</option><option value="kids">Trẻ em</option><option value="unisex">Unisex</option>
+    </select>
+    <button class="sz-btn sz-btn-dark" name="mode" value="selected" type="submit">Áp cho sản phẩm đã tích</button>
+    <span class="text-muted">hoặc</span>
+    <select class="sz-input" name="category_id" aria-label="Danh mục">
+      <option value="">— Chọn danh mục —</option>
+      <?php foreach ($opts['categories'] as $c): ?><option value="<?= (int) $c['id'] ?>"><?= $c['depth'] ? '— ' : '' ?><?= e($c['name']) ?></option><?php endforeach; ?>
+    </select>
+    <button class="sz-btn" name="mode" value="category" type="submit" data-confirm="Áp đối tượng này cho TOÀN BỘ sản phẩm trong danh mục đã chọn?">Áp cho cả danh mục</button>
+  </form>
   <div class="adm-scroll"><table class="adm-table adm-products">
     <thead><tr><th></th><th>Sản phẩm</th><th class="num">Giá</th><th class="num">Biến thể</th><th class="num">Tồn kho</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>
@@ -37,6 +51,7 @@ $badge = ['active' => ['Đang bán', 'is-ok'], 'draft' => ['Nháp', ''], 'hidden
       $id = (int) $p['id']; [$sell, $old] = price_info($p);
       $stock = (int) $p['stock']; $trash = $p['deleted_at'] !== null; ?>
       <tr>
+        <td><input type="checkbox" name="ids[]" value="<?= $id ?>" form="bulkGender" aria-label="Chọn sản phẩm"></td>
         <td><span class="adm-thumb"><img src="<?= e(upload_url($p['image'])) ?>" alt="" loading="lazy" width="44" height="44"></span></td>
         <td><a class="adm-link" href="<?= e(url('/admin/products/' . $id)) ?>"><?= e($p['name']) ?></a><?= (int) $p['is_featured'] ? ' <span class="sz-badge is-ok" title="Hiện ở trang chủ">Nổi bật</span>' : '' ?>
           <br><small class="text-muted"><?= e($p['code']) ?> · <?= e($p['category_name'] ?? 'Chưa phân loại') ?><?= $p['brand_name'] ? ' · ' . e($p['brand_name']) : '' ?></small></td>

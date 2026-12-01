@@ -16,8 +16,19 @@
           plugins: { legend: { display: false }, tooltip: Object.assign({ callbacks: { label: c => money(c.parsed.y) } }, tip) },
           scales: { y: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { callback: v => v >= 1e6 ? (v / 1e6) + ' tr' : v } }, x: { grid: { display: false }, border: { color: GRID }, ticks: { maxTicksLimit: 8 } } } } });
     } else if (cfg.type === 'doughnut') {
-      new Chart(cv, { type: 'doughnut', data: { labels: cfg.labels, datasets: [{ data: cfg.values, backgroundColor: cfg.colors, borderWidth: 2, borderColor: CARD }] },
-        options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { tooltip: tip, legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: false, padding: 14 } } } } });
+      // Biểu đồ tròn: vòng dày, các đoạn bo tròn, ghi tổng số ở giữa, chú thích dạng chấm tròn
+      const total = (cfg.values || []).reduce((a, b) => a + Number(b || 0), 0);
+      const centerText = { id: 'szCenter', afterDraw(chart) {
+        const { ctx, chartArea } = chart; if (!chartArea) return;
+        const x = (chartArea.left + chartArea.right) / 2, y = (chartArea.top + chartArea.bottom) / 2;
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = MUTED; ctx.font = '600 11px Barlow, Arial, sans-serif'; ctx.fillText('TỔNG ĐƠN', x, y - 12);
+        ctx.fillStyle = TEXT; ctx.font = '700 26px Barlow Condensed, Arial, sans-serif'; ctx.fillText(String(total), x, y + 12);
+        ctx.restore();
+      } };
+      new Chart(cv, { type: 'doughnut', plugins: [centerText],
+        data: { labels: cfg.labels, datasets: [{ data: cfg.values, backgroundColor: cfg.colors, borderWidth: 0, spacing: 3, borderRadius: 6, hoverOffset: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { tooltip: tip, legend: { position: 'bottom', labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: 'circle', padding: 16, color: '#C9D3E6' } } } } });
     }
   });
 })();

@@ -127,3 +127,8 @@
   .co-facts > div{grid-template-columns:1fr;gap:2px}
   .cart-coupon .row{flex-wrap:wrap}
 }
+
+/* Thanh toán: cột trái là thông tin nhận hàng, giao hàng, thanh toán; cột phải là tóm tắt đơn (dính khi cuộn) */
+@media (max-width:980px){ .co-layout{grid-template-columns:1fr;gap:28px} .co-side{position:static} }
+.co-main .co-saved{margin-bottom:0}
+.co-main .co-saved-title{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#3B4660}

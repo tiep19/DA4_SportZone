@@ -11,6 +11,7 @@ $chips = [];
 if ($sel['q'] !== '')   { $chips[] = ['Từ khóa: ' . $sel['q'], $build([], ['q'])]; }
 if ($rs['category'])    { $chips[] = [$rs['category']['name'], $build([], ['category'])]; }
 if ($rs['sport'])       { $chips[] = [$rs['sport']['name'], $build([], ['sport'])]; }
+foreach ($rs['genders'] as $g) { $chips[] = [\App\Repositories\ProductRepository::GENDERS[$g], $build(['gender' => array_values(array_diff($sel['gender'], [$g]))])]; }
 foreach ($rs['brands'] as $b)  { $chips[] = [$b['name'], $build(['brand' => array_values(array_diff($sel['brand'], [$b['slug']]))])]; }
 foreach ($rs['sizes'] as $s)   { $chips[] = ['Size ' . $s['name'], $build(['size' => array_values(array_diff($sel['size'], [$s['code']]))])]; }
 foreach ($rs['colors'] as $c)  { $chips[] = [$c['name'], $build(['color' => array_values(array_diff($sel['color'], [$c['code']]))])]; }
@@ -20,7 +21,7 @@ if ($sel['min'] !== null || $sel['max'] !== null) {
 if ($sel['sale'])       { $chips[] = ['Đang giảm giá', $build([], ['sale'])]; }
 if ($sel['instock'])    { $chips[] = ['Còn hàng', $build([], ['instock'])]; }
 $filterChips = count($chips) - ($sel['q'] !== '' ? 1 : 0);
-$clearAll = $build([], ['sport', 'category', 'brand', 'size', 'color', 'min', 'max', 'sale', 'instock']);
+$clearAll = $build([], ['sport', 'category', 'brand', 'gender', 'size', 'color', 'min', 'max', 'sale', 'instock']);
 
 /* Nhóm lọc: <details> mở sẵn nếu có lựa chọn bên trong */
 $group = function (string $title, bool $open, string $body): string {
@@ -81,6 +82,10 @@ $check = fn(string $name, string $value, string $label, bool $on, ?int $cnt = nu
               foreach ($top['children'] as $c) { $html .= $radio('category', $c['slug'], $c['name'], $sel['category'] === $c['slug'], (int) $c['cnt'], 'is-child'); }
           }
           echo $group('Loại sản phẩm', true, $html);
+
+          $html = '';
+          foreach ($facets['genders'] as $g) { $html .= $check('gender[]', $g['slug'], $g['name'], in_array($g['slug'], $sel['gender'], true), (int) $g['cnt']); }
+          echo $group('Giới tính', (bool) $sel['gender'], $html);
 
           $html = $radio('sport', '', 'Tất cả môn', $sel['sport'] === '');
           foreach ($facets['sports'] as $s) { $html .= $radio('sport', $s['slug'], $s['name'], $sel['sport'] === $s['slug'], (int) $s['cnt']); }

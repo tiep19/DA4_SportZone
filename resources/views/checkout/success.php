@@ -6,6 +6,20 @@ $addr = implode(', ', array_filter([$o['ship_address_line'], $o['ship_ward_name'
     <div class="mark" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></div>
     <p class="eyebrow"><b>Đặt hàng thành công</b></p>
     <h1>Cảm ơn bạn, <?= e($o['customer_name']) ?>!</h1>
+    <?php if (($o['pay_code'] ?? '') === 'bank_transfer'):
+      $bank = \App\Repositories\SettingRepository::get('bank_name', ''); $accName = \App\Repositories\SettingRepository::get('bank_account_name', ''); $accNo = \App\Repositories\SettingRepository::get('bank_account_number', ''); ?>
+    <div class="sz-panel" style="margin:18px 0;padding:18px 20px">
+      <p style="margin:0 0 8px"><b>Chuyển khoản để hoàn tất đơn hàng</b></p>
+      <ul style="margin:0;padding-left:18px;line-height:1.8">
+        <li>Ngân hàng: <?= e($bank ?: 'Liên hệ cửa hàng') ?></li>
+        <li>Chủ tài khoản: <?= e($accName ?: '—') ?></li>
+        <li>Số tài khoản: <b><?= e($accNo ?: '—') ?></b></li>
+        <li>Nội dung chuyển khoản: <b><?= e($o['order_code']) ?></b></li>
+        <li>Số tiền: <b><?= e(money($o['total'])) ?></b></li>
+      </ul>
+      <p class="text-muted" style="margin:8px 0 0;font-size:13px">Cửa hàng sẽ xác nhận sau khi nhận được tiền.</p>
+    </div>
+    <?php endif; ?>
     <p class="lead">Mã đơn hàng của bạn là <strong class="code"><?= e($o['order_code']) ?></strong>. Chúng tôi sẽ sớm liên hệ qua số <?= e($o['customer_phone']) ?> để xác nhận<?= $o['customer_email'] ? ' và gửi email xác nhận tới ' . e($o['customer_email']) : '' ?>.</p>
   </div>
 

@@ -51,6 +51,14 @@ $lines = fn(?string $t): array => array_values(array_filter(array_map('trim', pr
       <?php if ($p['short_description']): ?><p class="pd-short"><?= e($p['short_description']) ?></p><?php endif; ?>
 
       <?php if ($variants): ?>
+      <form method="post" action="<?= e(url('/products/' . $p['slug'] . '/wishlist')) ?>" class="pd-wish" novalidate>
+        <?= csrf_field() ?>
+        <?php if (auth()->check()): ?>
+        <button class="sz-btn" type="submit" aria-pressed="<?= $wished ? 'true' : 'false' ?>"><?= $wished ? '♥ Đã yêu thích (bỏ)' : '♡ Yêu thích' ?></button>
+        <?php else: ?>
+        <a class="sz-btn" href="<?= e(url('/login')) ?>">♡ Đăng nhập để yêu thích</a>
+        <?php endif; ?>
+      </form>
       <form method="post" action="<?= e(url('/cart/add')) ?>" id="pdForm" class="pd-form" novalidate>
         <?= csrf_field() ?>
         <input type="hidden" name="variant_id" id="pdVariant" value="">
@@ -100,6 +108,21 @@ $lines = fn(?string $t): array => array_values(array_filter(array_map('trim', pr
         <?php endif; ?>
         <details id="pdReviews"><summary>Đánh giá (<?= $rc ?>)</summary>
           <div class="body">
+            <?php if ($reviewState['can']): ?>
+            <form class="pd-reviewform" method="post" action="<?= e(url('/products/' . $p['slug'] . '/reviews')) ?>" novalidate data-loading>
+              <?= csrf_field() ?>
+              <h3>Viết đánh giá của bạn</h3>
+              <div class="sz-field"><label for="rv-rating">Số sao</label>
+                <select class="sz-input" id="rv-rating" name="rating" required><option value="">Chọn số sao</option><?php for ($s = 5; $s >= 1; $s--): ?><option value="<?= $s ?>"><?= $s ?> sao</option><?php endfor; ?></select></div>
+              <div class="sz-field"><label for="rv-title">Tiêu đề (không bắt buộc)</label><input class="sz-input" id="rv-title" name="title" maxlength="150"></div>
+              <div class="sz-field"><label for="rv-content">Nội dung</label><textarea class="sz-input" id="rv-content" name="content" rows="4" maxlength="2000" required></textarea></div>
+              <button class="sz-btn sz-btn-dark" type="submit">Gửi đánh giá</button>
+            </form>
+            <?php elseif ($reviewState['mine']): ?>
+            <p class="text-muted">Bạn đã đánh giá sản phẩm này (<?= ['pending' => 'đang chờ duyệt', 'approved' => 'đang hiển thị', 'rejected' => 'đã bị ẩn'][$reviewState['mine']['status']] ?? '' ?>).</p>
+            <?php elseif (!auth()->check()): ?>
+            <p class="text-muted"><a href="<?= e(url('/login')) ?>">Đăng nhập</a> để đánh giá sau khi đã nhận sản phẩm.</p>
+            <?php endif; ?>
             <?php if ($rc > 0): $max = max($p['rating_dist']) ?: 1; ?>
             <div class="pd-rsum">
               <div class="avg"><strong><?= number_format($ra, 1) ?></strong><?= stars($ra) ?><small><?= $rc ?> đánh giá</small></div>

@@ -453,8 +453,10 @@ CREATE TABLE jersey_templates (
   id SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL, slug VARCHAR(120) NOT NULL,
   sport_id SMALLINT UNSIGNED NULL,
+  target_gender ENUM('men','women','kids','unisex') NULL DEFAULT NULL,
   style VARCHAR(30) NOT NULL DEFAULT 'classic',     -- classic | stripe | sash | split
   preview_image VARCHAR(255) NULL,
+  back_image VARCHAR(255) NULL,
   base_price DECIMAL(12,0) NOT NULL, min_quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   description VARCHAR(255) NULL,
   sort_order SMALLINT NOT NULL DEFAULT 0, is_active TINYINT(1) NOT NULL DEFAULT 1,

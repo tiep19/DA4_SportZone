@@ -33,6 +33,9 @@ final class ProductRepository
     private const ACTIVE = "p.status = 'active' AND p.deleted_at IS NULL";
 
     /** Các kiểu sắp xếp (khóa → [nhãn, ORDER BY]). Chỉ dùng chuỗi cố định này, không bao giờ nối dữ liệu người dùng. */
+    /** Đối tượng sử dụng: giá trị lưu trong DB => nhãn hiển thị. */
+    public const GENDERS = ['men' => 'Nam', 'women' => 'Nữ', 'kids' => 'Trẻ em', 'unisex' => 'Unisex'];
+
     public const SORTS = [
         'newest'     => ['Mới nhất',            'p.created_at DESC, p.id DESC'],
         'bestseller' => ['Bán chạy nhất',       'p.sold_count DESC, p.id DESC'],
@@ -47,7 +50,8 @@ final class ProductRepository
     /** Đổi slug/mã người dùng chọn thành bản ghi thật; giá trị không tồn tại bị bỏ qua. */
     public function resolve(array $sel): array
     {
-        $out = ['sport' => null, 'category' => null, 'category_ids' => [], 'brands' => [], 'sizes' => [], 'colors' => []];
+        $out = ['sport' => null, 'category' => null, 'category_ids' => [], 'brands' => [], 'sizes' => [], 'colors' => [], 'genders' => []];
+        $out['genders'] = array_values(array_intersect((array) ($sel['gender'] ?? []), array_keys(self::GENDERS)));
         if (($sel['sport'] ?? '') !== '') {
             $out['sport'] = Database::first('SELECT id, name, slug FROM sports WHERE slug = ? AND is_active = 1', [$sel['sport']]);
         }
@@ -79,6 +83,15 @@ final class ProductRepository
         }
         if ($r['sport'])        { $w[] = 'p.sport_id = ?'; $a[] = (int) $r['sport']['id']; }
         if ($r['category_ids']) { $w[] = 'p.category_id IN (' . $this->in($r['category_ids']) . ')'; array_push($a, ...$r['category_ids']); }
+        if ($r['genders']) {
+            // Sản phẩm chưa gán đối tượng (NULL) được coi là dùng chung: hiện ở Nam, Nữ và Unisex, không hiện ở Trẻ em
+            $vals = $r['genders'];
+            if (in_array('men', $vals, true) || in_array('women', $vals, true)) { $vals[] = 'unisex'; }
+            $vals = array_values(array_unique($vals));
+            $nullOk = count(array_intersect($vals, ['men', 'women', 'unisex'])) > 0;
+            $w[] = '(p.target_gender IN (' . $this->in($vals) . ')' . ($nullOk ? ' OR p.target_gender IS NULL' : '') . ')';
+            array_push($a, ...$vals);
+        }
         if ($r['brands'])       { $ids = array_map('intval', array_column($r['brands'], 'id')); $w[] = 'p.brand_id IN (' . $this->in($ids) . ')'; array_push($a, ...$ids); }
 
         // Size và màu cùng nằm trong MỘT biến thể (để "size M + màu đen" nghĩa là có đúng biến thể đó)
@@ -131,6 +144,12 @@ final class ProductRepository
             'categories' => array_values($tree),
             'sports'     => $count('sports', 'sport_id'),
             'brands'     => $count('brands', 'brand_id'),
+            'genders'    => (function () use ($act) {
+                $rows = Database::select("SELECT target_gender, COUNT(*) AS n FROM products p WHERE $act GROUP BY target_gender");
+                $n = [];
+                foreach ($rows as $row) { $n[$row['target_gender'] ?? 'unisex'] = ($n[$row['target_gender'] ?? 'unisex'] ?? 0) + (int) $row['n']; }
+                return array_map(static fn($k, $l) => ['slug' => $k, 'name' => $l, 'cnt' => (int) ($n[$k] ?? 0)], array_keys(self::GENDERS), array_values(self::GENDERS));
+            })(),
             'sizes'      => Database::select("SELECT DISTINCT s.id, s.code, s.name, s.size_type, s.sort_order FROM sizes s JOIN product_variants v ON v.size_id = s.id AND v.is_active = 1 JOIN products p ON p.id = v.product_id AND $act ORDER BY s.size_type, s.sort_order"),
             'colors'     => Database::select("SELECT DISTINCT c.id, c.code, c.name, c.hex_code FROM colors c JOIN product_variants v ON v.color_id = c.id AND v.is_active = 1 JOIN products p ON p.id = v.product_id AND $act ORDER BY c.name"),
             'price'      => ['min' => (int) $range['lo'], 'max' => (int) $range['hi']],

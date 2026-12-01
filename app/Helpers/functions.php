@@ -94,7 +94,7 @@ function price_info(array $p): array
 }
 
 const ORDER_STATUSES = [
-    'pending' => ['Chờ xác nhận', 'warn'], 'confirmed' => ['Đã xác nhận', 'info'], 'processing' => ['Đang xử lý', 'info'],
+    'pending' => ['Chờ xác nhận', 'warn'], 'confirmed' => ['Đã xác nhận', 'info'], 'processing' => ['Đang xử lý', 'violet'],
     'shipping' => ['Đang giao', 'blue'], 'delivered' => ['Đã giao', 'ok'], 'cancelled' => ['Đã hủy', 'bad'], 'return_requested' => ['Yêu cầu đổi trả', 'warn'],
 ];
 function order_status_label(string $s): string { return ORDER_STATUSES[$s][0] ?? $s; }

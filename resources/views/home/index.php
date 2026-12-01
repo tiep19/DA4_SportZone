@@ -18,8 +18,13 @@ $rails = [
 
 <?php if ($banners): $many = count($banners) > 1; ?>
 <!-- 1. HERO TRÀN MÀN HÌNH. ẢNH: 1920×1000 (tỉ lệ ~2:1), chủ thể nằm giữa/phải, vùng giữa-dưới để trống cho chữ -->
+<?php
+// Banner tự chuyển sau N giây (cài đặt hero_interval_seconds); 0 = không tự chuyển. Chỉ bật khi có từ 2 banner trở lên.
+$heroMs = max(0, (int) \App\Repositories\SettingRepository::get('hero_interval_seconds', '5')) * 1000;
+$heroAuto = count($banners) > 1 ? $heroMs : 0;
+?>
 <section class="sz-hero sz-hero-full" aria-label="Chương trình nổi bật">
-  <div id="heroCarousel" class="carousel slide carousel-fade" data-bs-interval="false" data-bs-touch="true">
+  <div id="heroCarousel" class="carousel slide carousel-fade" <?= $heroAuto > 0 ? 'data-bs-ride="carousel" data-bs-interval="' . $heroAuto . '"' : 'data-bs-interval="false"' ?> data-bs-touch="true">
     <div class="carousel-inner">
       <?php foreach ($banners as $i => $b): ?>
       <div class="carousel-item <?= $i === 0 ? 'active' : '' ?>">

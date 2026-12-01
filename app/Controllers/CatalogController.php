@@ -27,7 +27,7 @@ final class CatalogController
         if ($min !== null && $max !== null && $min > $max) { [$min, $max] = [$max, $min]; }
         return [
             'q' => $one('q'), 'sport' => $one('sport'), 'category' => $one('category'),
-            'brand' => $many('brand'), 'size' => $many('size'), 'color' => $many('color'),
+            'brand' => $many('brand'), 'gender' => $many('gender'), 'size' => $many('size'), 'color' => $many('color'),
             'min' => $min, 'max' => $max,
             'sale' => $r->query('sale') === '1', 'instock' => $r->query('instock') === '1',
         ];
@@ -37,8 +37,9 @@ final class CatalogController
     {
         $repo = new ProductRepository();
         $sel  = $this->selection($r);
-        $sort = (string) $r->query('sort', 'newest');
-        if (!isset(ProductRepository::SORTS[$sort])) { $sort = 'newest'; }
+        // Mặc định: bán chạy nhất, để sản phẩm mới thêm (chưa có lượt bán) không đứng đầu danh sách
+        $sort = (string) $r->query('sort', 'bestseller');
+        if (!isset(ProductRepository::SORTS[$sort])) { $sort = 'bestseller'; }
         $page = max(1, (int) (is_string($r->query('page')) ? $r->query('page') : 1));
 
         $res = $repo->search($sel, $sort, $page, (int) config('app.per_page', 12));
@@ -53,7 +54,7 @@ final class CatalogController
         elseif ($sel['sale'])                { $title = 'Đang giảm giá'; }
 
         /* Bộ dựng URL giữ nguyên các bộ lọc hiện tại, chỉ đổi/bỏ phần được yêu cầu (dùng cho chip, phân trang, nút xóa lọc) */
-        $state = $sel + ['sort' => $sort === 'newest' ? '' : $sort];
+        $state = $sel + ['sort' => $sort === 'bestseller' ? '' : $sort];
         $build = static function (array $over = [], array $drop = []) use ($state): string {
             $p = array_merge($state, $over);
             foreach ($drop as $k) { unset($p[$k]); }

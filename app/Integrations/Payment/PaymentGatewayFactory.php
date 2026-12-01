@@ -8,7 +8,9 @@ final class PaymentGatewayFactory
     public static function make(string $code): ?PaymentGatewayInterface
     {
         return match ($code) {
-            'cod'   => new CodGateway(),
+            'cod'           => new CodGateway(),
+            'bank_transfer' => new BankTransferGateway(),
+            'visa'          => new VisaGateway(),
             default => null,
         };
     }

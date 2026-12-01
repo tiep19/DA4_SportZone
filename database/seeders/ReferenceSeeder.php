@@ -93,8 +93,10 @@ final class ReferenceSeeder
         Database::insert('shipping_methods', ['code' => 'pickup', 'name' => 'Nhận tại cửa hàng', 'description' => 'Miễn phí, nhận hàng tại cửa hàng SPORTZONE', 'base_fee' => 0, 'free_threshold' => null, 'est_days_min' => 0, 'est_days_max' => 1, 'sort_order' => 3]);
 
         Database::insert('payment_methods', ['code' => 'cod', 'name' => 'Thanh toán khi nhận hàng (COD)', 'description' => 'Thanh toán tiền mặt cho nhân viên giao hàng', 'is_online' => 0, 'is_active' => 1, 'sort_order' => 1]);
+        Database::insert('payment_methods', ['code' => 'bank_transfer', 'name' => 'Chuyển khoản ngân hàng', 'description' => 'Chuyển khoản theo thông tin tài khoản hiển thị sau khi đặt hàng', 'is_online' => 0, 'is_active' => 1, 'sort_order' => 2]);
+        Database::insert('payment_methods', ['code' => 'visa', 'name' => 'Thẻ Visa / Mastercard', 'description' => 'Xác nhận thanh toán thủ công', 'is_online' => 0, 'is_active' => 1, 'sort_order' => 3]);
         // Cổng thanh toán trực tuyến: cấu trúc có sẵn, chưa kích hoạt (Đồ án thực tập).
-        Database::insert('payment_methods', ['code' => 'vnpay', 'name' => 'Thanh toán trực tuyến VNPay', 'description' => 'Sắp ra mắt', 'is_online' => 1, 'is_active' => 0, 'sort_order' => 2]);
+        Database::insert('payment_methods', ['code' => 'vnpay', 'name' => 'Thanh toán trực tuyến VNPay', 'description' => 'Sắp ra mắt', 'is_online' => 1, 'is_active' => 0, 'sort_order' => 4]);
     }
 
     private static function jerseyOptions(): void

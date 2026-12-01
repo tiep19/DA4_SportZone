@@ -25,6 +25,8 @@
         <ul>
           <?php if ($u): ?>
             <li><a href="<?= e(url('/account')) ?>">Tài khoản của tôi</a></li>
+            <li><a href="<?= e(url('/account/orders')) ?>">Đơn hàng của tôi</a></li>
+            <li><a href="<?= e(url('/account/wishlist')) ?>">Sản phẩm yêu thích</a></li>
           <?php else: ?>
             <li><a href="<?= e(url('/login')) ?>">Đăng nhập</a></li>
             <li><a href="<?= e(url('/register')) ?>">Tạo tài khoản</a></li>

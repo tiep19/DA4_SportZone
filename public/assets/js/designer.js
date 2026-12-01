@@ -36,6 +36,7 @@
     if (outline) { c.lineJoin = 'round'; c.lineWidth = Math.max(4, px / 14); c.strokeStyle = outline; c.strokeText(text, x, y); }   // viền giúp chữ đọc được trên cả sọc cùng màu
     c.fillStyle = fill; c.fillText(text, x, y); c.globalAlpha = 1;
     if ('letterSpacing' in c) c.letterSpacing = '0px';
+    return px;
   }
   const SLEEVE_L = new Path2D('M20 210 L110 275 L90 300 L0 235 Z'), SLEEVE_R = new Path2D('M580 210 L490 275 L510 300 L600 235 Z');
   const POS = {   // [x, y, góc xoay (độ), cạnh tối đa của khung logo]
@@ -54,6 +55,12 @@
     else if (S.style === 'split') c.fillRect(300, 0, 300, 700);
     else c.fillRect(150, 470, 300, 34);
     c.fill(SLEEVE_L); c.fill(SLEEVE_R); c.restore();
+    // sáng tối nhẹ theo chiều ngang: thân áo có khối, không phẳng như hình minh họa
+    c.save(); c.clip(path);
+    const sh = c.createLinearGradient(20, 0, 580, 0);
+    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.10)');
+    sh.addColorStop(0.7, 'rgba(0,0,0,0.04)'); sh.addColorStop(1, 'rgba(0,0,0,0.20)');
+    c.fillStyle = sh; c.fillRect(0, 0, 600, 700); c.restore();
     c.strokeStyle = trim; c.globalAlpha = .6; c.lineWidth = 3; c.stroke(path); c.globalAlpha = 1;
     // cổ áo
     c.strokeStyle = sec; c.lineWidth = 16; c.lineJoin = 'miter';
@@ -79,19 +86,131 @@
       c.save(); c.translate(pos[0], pos[1]); c.rotate(pos[2] * Math.PI / 180); c.drawImage(logoImg, -w / 2, -h / 2, w, h); c.restore();
     }
   }
-  function drawBg(c, w, h) { c.fillStyle = '#F4F6FA'; c.fillRect(0, 0, w, h); }
+  function drawBg(c, w, h) {
+    const g = c.createRadialGradient(w / 2, h * 0.42, 40, w / 2, h * 0.5, Math.max(w, h) * 0.7);
+    g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#E6EBF3');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  }
+  function drawShadow(c) {   // bóng mềm dưới áo để áo không trông lơ lửng
+    c.save(); c.fillStyle = 'rgba(16,27,53,0.13)';
+    c.beginPath(); c.ellipse(300, 652, 220, 20, 0, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+
+  // ---------- ảnh áo thật (admin tải lên cho từng mẫu; không có thì dùng hình vẽ) ----------
+  let frontImg = null, backImg = null, frontUrl = '', backUrl = '';
+  let sizeRatios = [];
+  function loadPhoto(url, current, set) {   // trả về url hiện tại để so sánh khi ảnh tải xong
+    if (!url) { set(null); return ''; }
+    if (url === current) return current;
+    const im = new Image();
+    im.onload = () => { if (loadedUrlOk(url)) { set(im); draw(); } };
+    im.onerror = () => { set(null); draw(); };
+    im.src = url;
+    return url;
+  }
+  let pending = { front: '', back: '' };
+  function loadedUrlOk(url) { return url === pending.front || url === pending.back; }
+  function setPhotos(front, back) {
+    pending = { front: front || '', back: back || '' };
+    frontUrl = loadPhoto(front, frontUrl, im => { frontImg = im; });
+    backUrl = loadPhoto(back, backUrl, im => { backImg = im; });
+    if (!front) frontImg = null;
+    if (!back) backImg = null;
+  }
+  const inkFor = p => (isLight(p) ? '#101B35' : '#FFFFFF');
+  const edgeFor = p => (isLight(p) ? '#FFFFFF' : '#101B35');
+  const luminance = h => {
+    const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrastRatio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+  // hoa văn màu phụ: dùng chung cho hình vẽ và ảnh thật
+  function paintSecondary(c) {
+    c.fillStyle = S.secondary;
+    if (S.style === 'stripe') { for (let i = 0; i < 5; i++) c.fillRect(150 + i * 60, 0, 30, 700); }
+    else if (S.style === 'sash') c.fill(new Path2D('M110 120 L560 520 L560 600 L110 200 Z'));
+    else if (S.style === 'split') c.fillRect(300, 0, 300, 700);
+    else c.fillRect(150, 470, 300, 34);
+  }
+
+  // chữ, số, logo; ghi lại độ thu nhỏ của từng dòng để cảnh báo
+  function printDetails(c, side, ink, edge) {
+    const team = (S.team || '').trim().toUpperCase(), name = (S.back_name || '').trim().toUpperCase(), num = (S.number || '').trim();
+    const fit = (text, x, y, size, weight, spacing, maxW, fill, alpha, outline) => {
+      sizeRatios.push(fitText(c, text, x, y, size, weight, spacing, maxW, fill, alpha, outline) / size);
+    };
+    if (side === 'back') {
+      if (name) fit(name, 300, 190, 44, 800, 3, 270, ink, 1, edge);
+      if (num) fit(num, 300, 430, 230, 800, 0, 250, ink, 1, edge);
+    } else {
+      if (team) fit(team, 300, 360, 40, 800, 2, 270, ink, 1, edge);
+      if (S.front_number && num) fit(num, 300, 560, 120, 800, 0, 200, ink, .95, edge);
+    }
+    const pos = (POS[side] || {})[S.logo_position];
+    if (logoImg && pos) {
+      const box = pos[3] * (S.logo_scale / 100), k = Math.min(box / logoImg.width, box / logoImg.height);
+      const w = logoImg.width * k, h = logoImg.height * k;
+      c.save(); c.translate(pos[0], pos[1]); c.rotate(pos[2] * Math.PI / 180); c.drawImage(logoImg, -w / 2, -h / 2, w, h); c.restore();
+    }
+  }
+
+  // vẽ áo bằng ảnh thật: giữ nếp vải, tô màu bằng chế độ nhân, rồi thêm chữ và bóng vải
+  function paintPhoto(c, side, img) {
+    const photo = img;
+    const neck = side === 'back' ? NECK.back : (NECK[S.collar] || NECK.round);
+    const shape = new Path2D(BODY + neck);
+    const sc = Math.max(600 / photo.width, 700 / photo.height), pw = photo.width * sc, ph = photo.height * sc;
+    const dx = (600 - pw) / 2, dy = (700 - ph) / 2;
+    c.drawImage(photo, dx, dy, pw, ph);
+    c.save(); c.clip(shape);
+    c.globalCompositeOperation = 'multiply'; c.fillStyle = S.primary; c.fillRect(0, 0, 600, 700);
+    paintSecondary(c);
+    c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.22; c.drawImage(photo, dx, dy, pw, ph);
+    c.restore();
+    printDetails(c, side, inkFor(S.primary), edgeFor(S.primary));
+    c.save(); c.clip(shape); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.18; c.drawImage(photo, dx, dy, pw, ph); c.restore();
+  }
+  // Tắt xem trước bằng ảnh thật: khung xem trước dùng hình vẽ minh họa. Đặt true để bật lại khi có ảnh áo thật đã căn chỉnh.
+  const USE_PHOTO_PREVIEW = false;
+  function paintJersey(c, side) {
+    const img = side === 'back' ? backImg : frontImg;   // mặt sau chỉ dùng ảnh mặt sau; không có thì vẽ hình minh họa
+    if (USE_PHOTO_PREVIEW && img) { paintPhoto(c, side, img); return; }
+    drawShadow(c);
+    drawJersey(c, side);
+  }
+
+  // đo độ thu nhỏ chữ cho cả hai mặt (không vẽ lên canvas hiển thị)
+  function measureText() {
+    sizeRatios = [];
+    const off = document.createElement('canvas'); off.width = 600; off.height = 700;
+    const x = off.getContext('2d');
+    printDetails(x, 'front', inkFor(S.primary), edgeFor(S.primary));
+    printDetails(x, 'back', inkFor(S.primary), edgeFor(S.primary));
+  }
+  function updateWarnings() {
+    const msgs = [];
+    if (contrastRatio(S.primary, S.secondary) < 1.5) msgs.push('Màu chính và màu phụ quá giống nhau nên hoa văn sẽ không rõ. Nên chọn hai màu khác nhau hơn.');
+    if (sizeRatios.some(r => r < 0.6)) msgs.push('Chữ hoặc số quá dài so với khung in nên bị thu nhỏ nhiều. Nên rút gọn để in rõ.');
+    const box = $('dzWarn');
+    if (!box) return;
+    box.replaceChildren();
+    msgs.forEach(m => { const li = document.createElement('li'); li.textContent = m; box.appendChild(li); });
+    box.hidden = msgs.length === 0;
+  }
 
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 600, 700); drawBg(ctx, 600, 700);
     ctx.save();
     if (S.view === 'sleeves') { const z = 1.6; ctx.translate(300 - 300 * z, 350 - 215 * z); ctx.scale(z, z); }
-    drawJersey(ctx, S.view === 'back' ? 'back' : 'front');
+    paintJersey(ctx, S.view === 'back' ? 'back' : 'front');
     ctx.restore();
+    measureText(); updateWarnings();
     updatePrice();
   }
   function previewPng() {   // trước + sau cạnh nhau, 1200x700
     const c = document.createElement('canvas'); c.width = 1200; c.height = 700; const x = c.getContext('2d');
-    drawBg(x, 1200, 700); x.save(); drawJersey(x, 'front'); x.restore(); x.save(); x.translate(600, 0); drawJersey(x, 'back'); x.restore();
+    drawBg(x, 1200, 700); x.save(); paintJersey(x, 'front'); x.restore(); x.save(); x.translate(600, 0); paintJersey(x, 'back'); x.restore();
     return c.toDataURL('image/png');
   }
 
@@ -111,7 +230,7 @@
   $('dzFrontNum').addEventListener('change', e => { S.front_number = e.target.checked; draw(); });
   $('dzLogoPos').addEventListener('change', e => { S.logo_position = e.target.value; const side = e.target.value.startsWith('back') ? 'back' : 'front'; if (S.view !== side && !e.target.value.startsWith('sleeve')) { tabs.find(b => b.dataset.view === side).click(); } draw(); });
   $('dzMaterial').addEventListener('change', e => { S.material_id = Number(e.target.value); draw(); });
-  form.querySelectorAll('input[name="template_id"]').forEach(r => r.addEventListener('change', () => { S.template_id = Number(r.value); S.style = r.dataset.style; draw(); }));
+  form.querySelectorAll('input[name="template_id"]').forEach(r => r.addEventListener('change', () => { S.template_id = Number(r.value); setPhotos(r.dataset.photo || '', r.dataset.back || ''); S.style = r.dataset.style; draw(); }));
   form.querySelectorAll('input[name="collar_id"]').forEach(r => r.addEventListener('change', () => { S.collar_id = Number(r.value); S.collar = r.dataset.code; draw(); }));
   $('dzSwatches').addEventListener('click', e => {
     const b = e.target.closest('button[data-p]'); if (!b) return;
@@ -158,5 +277,7 @@
   });
 
   if (locked) { form.querySelectorAll('input,select,button').forEach(el => { if (el.id !== 'dzRequest') el.disabled = true; }); }
+  const tplChecked = form.querySelector('input[name="template_id"]:checked');
+  if (tplChecked) setPhotos(tplChecked.dataset.photo || '', tplChecked.dataset.back || '');
   if (S.logo_url) setLogo(S.logo_url, showRm); else draw();
 })();

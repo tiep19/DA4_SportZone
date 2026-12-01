@@ -4,52 +4,87 @@ namespace App\Services;
 
 use App\Core\Database;
 
-/** Kiểm tra mã giảm giá và tính số tiền giảm. Dùng cho giỏ hàng (xem trước) và lúc đặt hàng (kiểm tra lại, có khóa dòng). */
+/** Khuyến mãi: tạo, sửa, bật/tắt mã giảm giá. Mã đã có đơn dùng thì không đổi mã được. */
 final class CouponService
 {
-    /**
-     * @return array{ok:bool, message:string, discount:float, coupon:?array}
-     * $lock = true khi đang trong transaction đặt hàng: khóa dòng mã để hai đơn cùng lúc không vượt quá số lượt.
-     */
-    public function evaluate(string $code, float $subtotal, ?int $userId, bool $lock = false): array
+    public const PER_PAGE = 20;
+
+    public function search(int $page): array
     {
-        $code = strtoupper(trim($code));
-        if ($code === '') { return $this->fail('Vui lòng nhập mã giảm giá.'); }
-
-        $c = Database::first('SELECT * FROM coupons WHERE code = ?' . ($lock ? ' FOR UPDATE' : ''), [$code]);
-        if (!$c) { return $this->fail('Mã giảm giá không tồn tại.'); }
-        if (!(int) $c['is_active']) { return $this->fail('Mã giảm giá hiện không khả dụng.', $c); }
-
-        $now = now();
-        if ($now < $c['starts_at']) { return $this->fail('Mã giảm giá chưa đến thời gian áp dụng (từ ' . format_datetime($c['starts_at'], 'd/m/Y') . ').', $c); }
-        if ($now > $c['ends_at'])   { return $this->fail('Mã giảm giá đã hết hạn.', $c); }
-
-        if ($c['usage_limit'] !== null && (int) $c['used_count'] >= (int) $c['usage_limit']) {
-            return $this->fail('Mã giảm giá đã hết lượt sử dụng.', $c);
-        }
-        if ($c['per_user_limit'] !== null) {
-            if ($userId === null) { return $this->fail('Mã này chỉ dành cho tài khoản đã đăng nhập. Vui lòng đăng nhập để sử dụng.', $c); }
-            $used = (int) Database::value('SELECT COUNT(*) FROM coupon_usages WHERE coupon_id = ? AND user_id = ?', [$c['id'], $userId]);
-            if ($used >= (int) $c['per_user_limit']) { return $this->fail('Bạn đã dùng hết số lần cho phép của mã này.', $c); }
-        }
-        $min = (float) $c['min_order_amount'];
-        if ($subtotal < $min) {
-            return $this->fail('Đơn hàng cần từ ' . money($min) . ' để dùng mã này (còn thiếu ' . money($min - $subtotal) . ').', $c);
-        }
-
-        $value = (float) $c['discount_value'];
-        if ($c['discount_type'] === 'percent') {
-            $discount = round($subtotal * $value / 100);
-            if ($c['max_discount'] !== null && (float) $c['max_discount'] > 0) { $discount = min($discount, (float) $c['max_discount']); }
-        } else {
-            $discount = $value;
-        }
-        $discount = max(0.0, min($discount, $subtotal));   // không bao giờ giảm quá tiền hàng
-        return ['ok' => true, 'message' => 'Đã áp dụng mã ' . $c['code'] . ': giảm ' . money($discount) . '.', 'discount' => $discount, 'coupon' => $c];
+        $total = (int) Database::value('SELECT COUNT(*) FROM coupons');
+        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $page), $pages);
+        $items = Database::select('SELECT * FROM coupons ORDER BY id DESC LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE));
+        return ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages];
     }
 
-    private function fail(string $message, ?array $coupon = null): array
+    public function find(int $id): ?array
     {
-        return ['ok' => false, 'message' => $message, 'discount' => 0.0, 'coupon' => $coupon];
+        return Database::first('SELECT * FROM coupons WHERE id = ?', [$id]);
+    }
+
+    public function save(?int $id, array $in, int $adminId): int
+    {
+        $code = strtoupper(trim((string) ($in['code'] ?? '')));
+        if (!preg_match('/^[A-Z0-9_-]{3,40}$/', $code)) {
+            throw new AdminException('Mã khuyến mãi 3–40 ký tự, chỉ gồm chữ không dấu, số, "_" hoặc "-".');
+        }
+        if (Database::value('SELECT COUNT(*) FROM coupons WHERE code = ? AND id <> ?', [$code, $id ?? 0])) {
+            throw new AdminException('Mã này đã tồn tại.');
+        }
+        $type = (string) ($in['discount_type'] ?? '');
+        if (!in_array($type, ['percent', 'fixed'], true)) { throw new AdminException('Loại giảm giá không hợp lệ.'); }
+        $value = (int) ($in['discount_value'] ?? 0);
+        if ($type === 'percent' && ($value < 1 || $value > 100)) { throw new AdminException('Giảm theo % phải từ 1 đến 100.'); }
+        if ($type === 'fixed' && $value < 1) { throw new AdminException('Số tiền giảm phải lớn hơn 0.'); }
+        $maxDiscount = $type === 'percent' && ($in['max_discount'] ?? '') !== '' ? (int) $in['max_discount'] : null;
+        if ($maxDiscount !== null && $maxDiscount < 1) { throw new AdminException('Mức giảm tối đa phải lớn hơn 0.'); }
+        $minOrder = max(0, (int) ($in['min_order_amount'] ?? 0));
+        $usageLimit = ($in['usage_limit'] ?? '') !== '' ? (int) $in['usage_limit'] : null;
+        $perUser = ($in['per_user_limit'] ?? '') !== '' ? (int) $in['per_user_limit'] : null;
+        if (($usageLimit !== null && $usageLimit < 1) || ($perUser !== null && $perUser < 1)) {
+            throw new AdminException('Giới hạn số lần dùng phải lớn hơn 0 (hoặc để trống).');
+        }
+        $starts = $this->dt($in['starts_at'] ?? '');
+        $ends = $this->dt($in['ends_at'] ?? '');
+        if (!$starts || !$ends) { throw new AdminException('Vui lòng nhập thời gian bắt đầu và kết thúc.'); }
+        if ($ends <= $starts) { throw new AdminException('Thời gian kết thúc phải sau thời gian bắt đầu.'); }
+
+        $data = [
+            'description' => mb_substr(trim((string) ($in['description'] ?? '')), 0, 255) ?: null,
+            'discount_type' => $type, 'discount_value' => $value, 'max_discount' => $maxDiscount,
+            'min_order_amount' => $minOrder, 'usage_limit' => $usageLimit, 'per_user_limit' => $perUser,
+            'starts_at' => $starts, 'ends_at' => $ends, 'is_active' => isset($in['is_active']) ? 1 : 0,
+        ];
+        if ($id === null) {
+            $data['code'] = $code;
+            $newId = Database::insert('coupons', $data);
+            ActivityLogger::log('coupon.created', 'coupon', $newId, 'Tạo mã ' . $code, $adminId);
+            return $newId;
+        }
+        $old = $this->find($id) ?? throw new AdminException('Không tìm thấy mã khuyến mãi.');
+        if ($old['code'] !== $code && (int) $old['used_count'] > 0) {
+            throw new AdminException('Mã đã được sử dụng nên không đổi được mã.');
+        }
+        $data['code'] = $code;
+        Database::update('coupons', $data, 'id = ?', [$id]);
+        ActivityLogger::log('coupon.updated', 'coupon', $id, 'Sửa mã ' . $code, $adminId);
+        return $id;
+    }
+
+    public function toggle(int $id, int $adminId): void
+    {
+        $c = $this->find($id) ?? throw new AdminException('Không tìm thấy mã khuyến mãi.');
+        $on = (int) $c['is_active'] !== 1;
+        Database::update('coupons', ['is_active' => $on ? 1 : 0], 'id = ?', [$id]);
+        ActivityLogger::log('coupon.toggled', 'coupon', $id, ($on ? 'Bật' : 'Tắt') . ' mã ' . $c['code'], $adminId);
+    }
+
+    /** Chuyển "Y-m-d\TH:i" (ô datetime-local) thành DATETIME; null nếu không hợp lệ. */
+    private function dt(mixed $v): ?string
+    {
+        if (!is_string($v) || $v === '') { return null; }
+        $d = \DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $v);
+        return $d ? $d->format('Y-m-d H:i:00') : null;
     }
 }

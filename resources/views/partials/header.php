@@ -102,6 +102,9 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
       <a class="sz-cart-btn" href="<?= e(url('/cart')) ?>" aria-label="Giỏ hàng"><svg class="i" aria-hidden="true"><use href="#i-bag"/></svg><span class="n" data-cart-count <?= $cartCount > 0 ? '' : 'hidden' ?>><?= $cartCount > 99 ? '99+' : $cartCount ?></span></a>
       <?php endif; ?>
       <?php if ($u): ?>
+      <a class="sz-cart-btn" href="<?= e(url('/account/wishlist')) ?>" aria-label="Sản phẩm yêu thích" title="Sản phẩm yêu thích"><span aria-hidden="true" style="font-size:20px;line-height:1">♥</span></a>
+      <?php endif; ?>
+      <?php if ($u): ?>
         <div class="dropdown">
           <button class="sz-user-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu tài khoản">
             <svg class="i" aria-hidden="true"><use href="#i-user"/></svg><span class="sz-user-name d-none d-sm-inline"><?= e($u['full_name']) ?></span>
@@ -110,6 +113,9 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
             <li class="px-3 py-2 small text-muted"><?= e($u['email']) ?><br><span class="sz-badge mt-1"><?= e($u['role_name']) ?></span></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="<?= e(url('/account')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Tài khoản của tôi</a></li>
+            <li><a class="dropdown-item" href="<?= e(url('/account/orders')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Đơn hàng của tôi</a></li>
+            <li><a class="dropdown-item" href="<?= e(url('/account/addresses')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Sổ địa chỉ</a></li>
+            <li><a class="dropdown-item" href="<?= e(url('/account/wishlist')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Sản phẩm yêu thích</a></li>
             <?php if (feature('custom_design')): ?><li><a class="dropdown-item" href="<?= e(url('/custom-design/designs')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Thiết kế áo của tôi</a></li><?php endif; ?>
             <?php if ($u['is_staff']): ?><li><a class="dropdown-item" href="<?= e(url('/admin')) ?>"><svg class="i" aria-hidden="true"><use href="#i-dashboard"/></svg>Trang quản trị</a></li><?php endif; ?>
             <li><hr class="dropdown-divider"></li>
@@ -155,6 +161,7 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
     <?php endif; ?>
     <?php if (feature('custom_design')): ?><a class="big" href="<?= e(url('/custom-design')) ?>">Thiết kế áo<?= $caret ?></a><?php endif; ?>
     <?php if ($cartOn): ?><a class="big" href="<?= e(url('/cart')) ?>">Giỏ hàng<?= $caret ?></a><?php endif; ?>
+    <?php if ($u): ?><a class="big" href="<?= e(url('/account/wishlist')) ?>" aria-label="Sản phẩm yêu thích" title="Sản phẩm yêu thích">♥</a><?php endif; ?>
     <?php if ($u): ?><a class="big" href="<?= e(url('/account')) ?>">Tài khoản<?= $caret ?></a><?php endif; ?>
     <div class="tail">
       <?php if (!$u): ?>

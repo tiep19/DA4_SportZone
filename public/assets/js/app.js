@@ -163,6 +163,44 @@
       if (e.key === 'ArrowLeft') { go(-1); e.preventDefault(); }
     });
     sync();
+
+    // Dải có ít sản phẩm (chưa đủ dài để cuộn): nhân bản các thẻ, đánh dấu aria-hidden và bỏ khỏi thứ tự Tab
+    // để dải vẫn chạy được. Cần thêm sản phẩm thật vào mục này thì bản sao sẽ tự biến mất khi không còn cần.
+    const originals = [...track.children].filter(el => !el.dataset.clone);
+    if (originals.length && track.scrollWidth <= track.clientWidth + 4) {
+      for (let guard = 0; guard < 8 && track.scrollWidth <= track.clientWidth + 4; guard++) {
+        originals.forEach(el => {
+          const c = el.cloneNode(true);
+          c.dataset.clone = '1';
+          c.setAttribute('aria-hidden', 'true');
+          c.querySelectorAll('a,button,input,select,textarea').forEach(x => { x.tabIndex = -1; });
+          track.appendChild(c);
+        });
+      }
+      sync();
+    }
+
+    // Tự chạy vòng tròn: cứ 3 giây chuyển một lượt, hết danh sách thì quay lại đầu.
+    // Dừng khi rê chuột, chạm, đưa con trỏ vào dải, hoặc khi người dùng bấm mũi tên (tiếp tục sau vài giây).
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion && track.scrollWidth > track.clientWidth + 4) {
+      let timer = null;
+      const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+      const tick = () => {
+        if (document.hidden) return;
+        if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 4) track.scrollTo({ left: 0, behavior: 'smooth' });
+        else go(1);
+      };
+      const start = () => { stop(); timer = setInterval(tick, 3000); };
+      track.addEventListener('mouseenter', stop);
+      track.addEventListener('mouseleave', start);
+      track.addEventListener('touchstart', stop, { passive: true });
+      track.addEventListener('touchend', () => setTimeout(start, 4000), { passive: true });
+      track.addEventListener('focusin', stop);
+      track.addEventListener('focusout', start);
+      [prev, next].forEach(b => b?.addEventListener('click', () => { stop(); setTimeout(start, 6000); }));
+      start();
+    }
   });
 
   // ---- Ô tìm kiếm ở header: gợi ý sản phẩm khi gõ (dựng DOM bằng textContent, không innerHTML → chống XSS) ----

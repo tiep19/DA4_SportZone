@@ -34,7 +34,12 @@ final class CheckoutController
         Session::put('checkout_token', $token);
 
         $u = auth()->user();
-        $addr = $u ? Database::first('SELECT a.*, p.name AS province_name FROM user_addresses a JOIN provinces p ON p.id = a.province_id WHERE a.user_id = ? ORDER BY a.is_default DESC, a.id LIMIT 1', [$u['id']]) : null;
+        $addrSvc = new \App\Services\AddressService();
+        $savedAddrs = $u ? $addrSvc->list((int) $u['id']) : [];
+        $pick = filter_var($r->query('address'), FILTER_VALIDATE_INT) ?: 0;
+        $addr = null;
+        if ($u && $pick > 0) { $addr = $addrSvc->find((int) $u['id'], $pick); }
+        if (!$addr) { $addr = $savedAddrs[0] ?? null; }   // mặc định (đứng đầu danh sách)
         $prefill = [
             'customer_name' => $addr['receiver_name'] ?? ($u['full_name'] ?? ''), 'customer_phone' => $addr['phone'] ?? ($u['phone'] ?? ''),
             'customer_email' => $u['email'] ?? '', 'province_id' => $addr['province_id'] ?? '', 'ward_name' => $addr['ward_text'] ?? '',
@@ -45,6 +50,7 @@ final class CheckoutController
             'methods' => ShippingService::methods($s['subtotal']),
             'payments' => Database::select('SELECT id, code, name, description FROM payment_methods WHERE is_active = 1 ORDER BY sort_order, id'),
             'provinces' => Database::select('SELECT id, name FROM provinces ORDER BY name'),
+            'savedAddrs' => $savedAddrs, 'currentAddrId' => (int) ($addr['id'] ?? 0),
         ]);
     }
 
@@ -110,7 +116,7 @@ final class CheckoutController
     public function success(Request $r, string $code): string
     {
         $o = Database::first(
-            'SELECT o.*, sm.name AS ship_name, pm.name AS pay_name FROM orders o
+            'SELECT o.*, sm.name AS ship_name, pm.name AS pay_name, pm.code AS pay_code FROM orders o
              LEFT JOIN shipping_methods sm ON sm.id = o.shipping_method_id LEFT JOIN payment_methods pm ON pm.id = o.payment_method_id
              WHERE o.order_code = ?', [$code]);
         $mine = in_array($code, (array) Session::get('placed_orders', []), true) || ($o && auth()->id() !== null && (int) $o['user_id'] === auth()->id());
