@@ -758,6 +758,7 @@ check('Dọn dữ liệu kiểm thử bước 8 xong (kho, đơn, cảnh báo tr
 
 
 
+// =====================================================================================================
 section('12. Quản trị danh mục, sản phẩm, biến thể, upload ảnh (Bước 4)');
 $UP = BASE_PATH . '/public/uploads';
 $snapProducts = (int) Database::value('SELECT COUNT(*) FROM products');

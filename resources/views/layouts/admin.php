@@ -20,13 +20,13 @@ $ICONS = [
 $ico = fn(string $n): string => '<svg class="adm-ico" viewBox="0 0 24 24" aria-hidden="true">' . ($ICONS[$n] ?? '') . '</svg>';
 $menu = [
   ['Tổng quan', [['/admin', 'dashboard', 'Dashboard', 'dashboard.view', true]]],
-  ['Bán hàng', [['/admin/orders', 'orders', 'Đơn hàng', 'orders.view', true], ['/admin/customers', 'customers', 'Khách hàng', 'customers.view', true],
-                ['/admin/coupons', 'coupons', 'Khuyến mãi', 'coupons.manage', true], ['/admin/reviews', 'reviews', 'Đánh giá', 'reviews.moderate', true],
-                ['/admin/printing', 'printing', 'Dịch vụ in áo', 'printing.view', true], ['/admin/jersey-templates', 'templates', 'Mẫu áo in', 'printing.manage', true], ['/admin/returns', 'returns', 'Đổi trả & bảo hành', 'returns.manage', true]]],
-  ['Sản phẩm và kho', [['/admin/products', 'products', 'Sản phẩm', 'products.view', true], ['/admin/catalog', 'catalog', 'Danh mục & phân loại', 'catalog.manage', true],
+  ['Bán hàng', [['/admin/orders', 'orders', 'Đơn hàng', 'orders.view', true], ['/admin/customers', 'customers', 'Khách hàng', 'customers.view', false],
+                ['/admin/coupons', 'coupons', 'Khuyến mãi', 'coupons.manage', false], ['/admin/reviews', 'reviews', 'Đánh giá', 'reviews.moderate', false],
+                ['/admin/printing', 'printing', 'Dịch vụ in áo', 'printing.view', true]]],
+  ['Sản phẩm và kho', [['/admin/products', 'products', 'Sản phẩm', 'products.view', false], ['/admin/catalog', 'catalog', 'Danh mục', 'catalog.manage', false],
                        ['/admin/inventory', 'inventory', 'Kho', 'inventory.view', true]]],
-  ['Hệ thống', [['/admin/reports', 'reports', 'Báo cáo & xuất CSV', 'reports.view', true], ['/admin/staff', 'staff', 'Nhân viên', 'staff.manage', true],
-                ['/admin/banners', 'catalog', 'Banner trang chủ', 'settings.manage', true], ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', true]]],
+  ['Hệ thống', [['/admin/reports', 'reports', 'Báo cáo', 'reports.view', false], ['/admin/staff', 'staff', 'Nhân viên', 'staff.manage', false],
+                ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', false]]],
 ];
 ?>
 <!doctype html>
