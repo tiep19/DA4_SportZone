@@ -22,11 +22,11 @@ $menu = [
   ['Tổng quan', [['/admin', 'dashboard', 'Dashboard', 'dashboard.view', true]]],
   ['Bán hàng', [['/admin/orders', 'orders', 'Đơn hàng', 'orders.view', true], ['/admin/customers', 'customers', 'Khách hàng', 'customers.view', false],
                 ['/admin/coupons', 'coupons', 'Khuyến mãi', 'coupons.manage', false], ['/admin/reviews', 'reviews', 'Đánh giá', 'reviews.moderate', false],
-                ['/admin/printing', 'printing', 'Dịch vụ in áo', 'printing.view', false]]],
-  ['Sản phẩm và kho', [['/admin/products', 'products', 'Sản phẩm', 'products.view', true], ['/admin/catalog', 'catalog', 'Danh mục & phân loại', 'catalog.manage', true],
+                ['/admin/printing', 'printing', 'Dịch vụ in áo', 'printing.view', true]]],
+  ['Sản phẩm và kho', [['/admin/products', 'products', 'Sản phẩm', 'products.view', false], ['/admin/catalog', 'catalog', 'Danh mục', 'catalog.manage', false],
                        ['/admin/inventory', 'inventory', 'Kho', 'inventory.view', true]]],
   ['Hệ thống', [['/admin/reports', 'reports', 'Báo cáo', 'reports.view', false], ['/admin/staff', 'staff', 'Nhân viên', 'staff.manage', false],
-                ['/admin/banners', 'catalog', 'Banner trang chủ', 'settings.manage', true], ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', false]]],
+                ['/admin/settings', 'settings', 'Cài đặt website', 'settings.manage', false]]],
 ];
 ?>
 <!doctype html>
@@ -86,5 +86,4 @@ $menu = [
 <script src="<?= e(asset('vendor/chartjs/chart.umd.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
 <script src="<?= e(asset('js/admin.js')) ?>"></script>
-<script src="<?= e(asset('js/admin-catalog.js')) ?>"></script>
 </body></html>

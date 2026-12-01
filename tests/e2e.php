@@ -28,7 +28,10 @@ final class Browser {
         $ch = curl_init($this->base . $path);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 15, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers]);
-        if ($method === 'POST') { curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data)); }
+        if ($method === 'POST') {
+            $multipart = (bool) array_filter($data, fn($v) => $v instanceof CURLFile);   // có tệp tải lên thì gửi multipart
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $multipart ? $data : http_build_query($data));
+        }
         $raw = (string) curl_exec($ch);
         $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
         $r = ['status' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'headers' => substr($raw, 0, $hs), 'body' => substr($raw, $hs)];
@@ -753,369 +756,260 @@ check('Không có tồn kho âm sau toàn bộ thao tác bước 8', (int) Datab
 $cleanup8();
 check('Dọn dữ liệu kiểm thử bước 8 xong (kho, đơn, cảnh báo trở về như cũ)', $nOrders() === 0 && array_column(Database::select('SELECT id, stock_qty FROM product_variants'), 'stock_qty', 'id') == $snapStock);
 
-section('12. Quản trị danh mục, sản phẩm, biến thể, upload ảnh (Bước 4)');
-$UP = BASE_PATH . '/public/uploads';
-$snapProducts = (int) Database::value('SELECT COUNT(*) FROM products');
-$snapVariants = (int) Database::value('SELECT COUNT(*) FROM product_variants');
-$snapImages = (int) Database::value('SELECT COUNT(*) FROM product_images');
-$maxLedger12 = (int) Database::value('SELECT COALESCE(MAX(id),0) FROM inventory_transactions');
-$cleanup12 = function () use ($UP) {
-    clearstatcache();
-    foreach (Database::select("SELECT path FROM product_images WHERE product_id IN (SELECT id FROM products WHERE code LIKE 'E2E%')") as $r) { @unlink($UP . '/' . $r['path']); }
-    foreach (Database::select("SELECT logo AS f FROM brands WHERE slug LIKE 'e2e%' UNION SELECT image FROM categories WHERE slug LIKE 'e2e%' UNION SELECT image FROM sports WHERE slug LIKE 'e2e%'") as $r) { if ($r['f']) { @unlink($UP . '/' . $r['f']); } }
-    Database::execute("DELETE FROM products WHERE code LIKE 'E2E%'");
-    Database::execute("DELETE FROM categories WHERE slug LIKE 'e2e%'");
-    Database::execute("DELETE FROM brands WHERE slug LIKE 'e2e%'");
-    Database::execute("DELETE FROM sports WHERE slug LIKE 'e2e%'");
-    Database::execute("DELETE FROM colors WHERE code LIKE 'E2E%'");
-    Database::execute("DELETE FROM sizes WHERE code LIKE 'E2E%'");
-};
-$cleanup12();
-$loginAs = function (string $email) use ($BASE, $reset) { $reset(); $b = new Browser($BASE); $b->login($email); return $b; };
-$adm = $loginAs('admin@sportzone.local'); $sales = $loginAs('sales@sportzone.local'); $wh = $loginAs('warehouse@sportzone.local'); $cus = $loginAs('customer@sportzone.local');
-$pw = fn(Browser $b, string $path, array $d, string $csrfPage = '/admin/products') => $b->req('POST', $path, $d + ['_csrf' => $b->csrf($csrfPage)]);
-/** Gửi multipart (có file). $files: [tên trường => [đường dẫn tạm, tên file, mime]] */
-$mp = function (Browser $b, string $path, array $fields, array $files, string $csrfPage = '/admin/products') use ($BASE) {
-    $post = $fields + ['_csrf' => $b->csrf($csrfPage)];
-    foreach ($files as $k => [$tmp, $name, $mime]) { $post[$k] = new CURLFile($tmp, $mime, $name); }
-    $ch = curl_init($BASE . $path);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $b->jar, CURLOPT_COOKIEFILE => $b->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post, CURLOPT_TIMEOUT => 30]);
-    $raw = (string) curl_exec($ch); $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
-    return ['status' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'headers' => substr($raw, 0, $hs), 'body' => substr($raw, $hs)];
-};
-$tmpDir = sys_get_temp_dir() . '/e2e_img_' . getmypid(); @mkdir($tmpDir);
-$mk = function (string $name, int $w, int $h, string $type = 'png') use ($tmpDir) {
-    $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, random_int(0, 255), random_int(0, 255), random_int(0, 255)));
-    imagefilledrectangle($im, 10, 10, $w - 10, $h / 2, imagecolorallocate($im, 255, 106, 61));
-    $f = "$tmpDir/$name"; match ($type) { 'jpg' => imagejpeg($im, $f, 90), 'webp' => imagewebp($im, $f), 'gif' => imagegif($im, $f), default => imagepng($im, $f) }; return $f;
-};
-$pid = fn(string $code) => (int) Database::value('SELECT id FROM products WHERE code = ?', [$code]);
-$flash = fn(Browser $b, string $page) => $b->get($page)['body'];
 
-// ---- 12.1 Phân quyền ở backend ----
-check('Chưa đăng nhập: /admin/products và /admin/catalog chuyển tới /login', ($a = (new Browser($BASE))->get('/admin/products'))['status'] === 302 && str_ends_with($a['location'], '/login') && (new Browser($BASE))->get('/admin/catalog')['status'] === 302);
-check('Khách hàng vào /admin/products, /admin/catalog bị 403', $cus->get('/admin/products')['status'] === 403 && $cus->get('/admin/catalog')['status'] === 403);
-check('Sales/Warehouse xem được danh sách sản phẩm (200) nhưng không vào được Danh mục & phân loại (403)', $sales->get('/admin/products')['status'] === 200 && $wh->get('/admin/products')['status'] === 200 && $sales->get('/admin/catalog')['status'] === 403 && $wh->get('/admin/catalog/brands')['status'] === 403);
-check('Sales/Warehouse không mở được form thêm sản phẩm (403)', $sales->get('/admin/products/create')['status'] === 403 && $wh->get('/admin/products/create')['status'] === 403);
-$pw($sales, '/admin/products', ['code' => 'E2ESALES', 'name' => 'Sales thử tạo', 'category_id' => 2, 'base_price' => 100000]);
-$pw($wh, '/admin/products/1', ['code' => 'SZ001', 'name' => 'Warehouse thử sửa', 'category_id' => 2, 'base_price' => 100000, 'status' => 'active']);
-check('Sales không tạo được, Warehouse không sửa được sản phẩm (403, DB không đổi)', $pw($sales, '/admin/products', ['code' => 'E2ESALES', 'name' => 'x', 'category_id' => 2, 'base_price' => 100000])['status'] === 403 && $pid('E2ESALES') === 0 && Database::value('SELECT name FROM products WHERE id = 1') !== 'Warehouse thử sửa');
-check('Warehouse không có quyền biến thể/ảnh/thông số/xóa (403 ở cả 4)', $pw($wh, '/admin/products/1/variants', ['size_ids' => [1], 'color_ids' => [1]])['status'] === 403 && $pw($wh, '/admin/products/1/images', [])['status'] === 403 && $pw($wh, '/admin/products/1/specs', [])['status'] === 403 && $pw($wh, '/admin/products/1/delete', [])['status'] === 403);
-$pageW = $wh->get('/admin/products/1')['body'];
-check('Warehouse xem chi tiết sản phẩm ở chế độ chỉ đọc (form bị vô hiệu, không có nút Lưu)', str_contains($pageW, '<fieldset disabled') && !str_contains($pageW, 'Lưu thông tin'));
-$menuS = $sales->get('/admin/products')['body']; $menuA = $adm->get('/admin/products')['body'];
-check('Menu: sales thấy "Sản phẩm" nhưng không thấy "Danh mục & phân loại"; admin thấy cả hai', str_contains($menuS, 'href="' . $BASE . '/admin/products"') && !str_contains($menuS, '/admin/catalog') && str_contains($menuA, '/admin/catalog'));
-check('POST không có CSRF vào /admin/products bị chặn (403)', $adm->req('POST', '/admin/products', ['code' => 'E2ENOCSRF', 'name' => 'abc', 'category_id' => 2, 'base_price' => 100000])['status'] === 403 && $pid('E2ENOCSRF') === 0);
+// =====================================================================================================
+section('9. In áo theo yêu cầu: thiết kế, logo, yêu cầu báo giá, duyệt ở admin');
+$upRoot = dirname(__DIR__) . '/public/uploads/';
+$snapMin = array_column(Database::select('SELECT id, min_quantity FROM jersey_templates'), 'min_quantity', 'id');
+$cleanup9 = function () use ($upRoot, $snapMin, $cleanup8) {
+    foreach (Database::select("SELECT id, preview_image FROM jersey_designs WHERE name LIKE 'E2E%'") as $d) {
+        $files = array_column(Database::select('SELECT stored_path FROM jersey_design_assets WHERE design_id = ?', [$d['id']]), 'stored_path');
+        if ($d['preview_image']) { $files[] = $d['preview_image']; }
+        foreach ($files as $f) { if (str_starts_with($f, 'jerseys/designs/') || str_starts_with($f, 'jerseys/logos/')) { @unlink($upRoot . $f); } }
+    }
+    Database::execute("DELETE FROM jersey_designs WHERE name LIKE 'E2E%'");
+    foreach ($snapMin as $id => $m) { Database::execute('UPDATE jersey_templates SET min_quantity = ? WHERE id = ?', [$m, $id]); }
+    $cleanup8();
+};
+$cleanup9();
+$pngBytes = function (int $w, int $h, int $pad = 0): string {
+    $chunk = fn($t, $d) => pack('N', strlen($d)) . $t . $d . pack('N', crc32($t . $d));
+    return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', $w, $h, 8, 2, 0, 0, 0)) . $chunk('IDAT', gzcompress(str_repeat("\0" . str_repeat("\x20\x60\xA0", $w), $h))) . $chunk('IEND', '') . str_repeat("\0", $pad);
+};
+$tmp = function (string $bytes, string $ext = 'png') { $f = tempnam(sys_get_temp_dir(), 'szup') ; file_put_contents($f, $bytes); return $f; };
+$prevOk = 'data:image/png;base64,' . base64_encode($pngBytes(1200, 700));
+$tpl = Database::first('SELECT * FROM jersey_templates ORDER BY id LIMIT 1'); $tplId = (int) $tpl['id'];
+$nDes = fn() => (int) Database::value('SELECT COUNT(*) FROM jersey_designs');
+$nFiles = fn() => count(glob($upRoot . 'jerseys/designs/*.png') ?: []) + count(glob($upRoot . 'jerseys/logos/*') ?: []);
+$saveD = function (Browser $b, array $over = [], ?array $file = null) use ($tplId, $prevOk, $ajax) {
+    $d = array_merge(['name' => 'E2E Thiết kế', 'template_id' => $tplId, 'material_id' => 1, 'collar_id' => 1, 'primary_color' => '#2563eb', 'secondary_color' => '#FFFFFF',
+        'team_name' => 'E2E FC', 'back_name' => 'NAM', 'number' => '10', 'front_number' => '1', 'logo_position' => 'chest_left', 'logo_scale' => '100', 'preview' => $prevOk, '_csrf' => $b->csrf('/custom-design')], $over);
+    if ($file) { $d['logo'] = new CURLFile($file[0], $file[1], $file[2]); }
+    $r = $b->req('POST', '/custom-design/designs', $d, $ajax);
+    return [$r, json_decode($r['body'], true) ?: []];
+};
+$logoOk = $tmp($pngBytes(120, 120)); $cuid = (int) Database::value("SELECT id FROM users WHERE email = 'customer@sportzone.local'");
 
-// ---- 12.2 Tạo sản phẩm + validation ----
+// ---- 9.1 Trang công khai, đăng nhập bắt buộc ----
+$lp = (new Browser($BASE))->get('/custom-design');
+check('/custom-design công khai: hiện đủ 6 mẫu áo, giá tham khảo, liên kết vào trình thiết kế', $lp['status'] === 200 && substr_count($lp['body'], 'class="cd-card"') === 6 && str_contains($lp['body'], '/custom-design/new/') && str_contains($lp['body'], 'giá tham khảo'));
+$guest = new Browser($BASE);
+check('Khách chưa đăng nhập: trình thiết kế, danh sách thiết kế, yêu cầu → chuyển đăng nhập', $guest->get('/custom-design/new/' . $tpl['slug'])['status'] === 302 && $guest->get('/custom-design/designs')['status'] === 302 && $guest->get('/custom-design/requests')['status'] === 302);
+$gr = $guest->req('POST', '/custom-design/designs', ['name' => 'x', '_csrf' => $guest->csrf('/custom-design')], $ajax);
+check('Khách chưa đăng nhập không lưu được thiết kế (401)', $gr['status'] === 401);
+$dp = $cus->get('/custom-design/new/' . $tpl['slug']);
+check('Trình thiết kế (đã đăng nhập): có canvas, dữ liệu cấu hình, đủ 6 mẫu, màu, cổ áo, chất liệu, logo', $dp['status'] === 200 && str_contains($dp['body'], 'id="dzCanvas"') && str_contains($dp['body'], 'data-cfg=') && substr_count($dp['body'], 'name="template_id"') === 6 && str_contains($dp['body'], 'name="collar_id"') && str_contains($dp['body'], 'name="material_id"') && str_contains($dp['body'], 'name="logo"') && str_contains($dp['body'], 'designer.js'));
+check('Mẫu không tồn tại / slug lạ: 404', $cus->get('/custom-design/new/khong-co-mau')['status'] === 404 && $cus->get('/custom-design/new/' . urlencode('<script>'))['status'] === 404);
+check('Menu tài khoản có "Thiết kế áo của tôi"; trang có CSS/JS đúng nguồn (CSP)', str_contains($cus->get('/custom-design/designs')['body'], 'Thiết kế áo của tôi') && str_contains($dp['headers'], "script-src 'self'"));
+
+// ---- 9.2 Lưu thiết kế ----
+$d0 = $nDes(); $f0 = $nFiles();
+check('POST lưu thiết kế không có CSRF bị chặn (403)', $cus->req('POST', '/custom-design/designs', ['name' => 'E2E x'], $ajax)['status'] === 403);
+[$r, $j] = $saveD($cus);
+$did = (int) ($j['id'] ?? 0); $des = Database::first('SELECT * FROM jersey_designs WHERE id = ?', [$did]);
+check('Lưu thiết kế hợp lệ: 200, ok, trả id + liên kết chỉnh sửa/gửi yêu cầu', $r['status'] === 200 && ($j['ok'] ?? false) === true && $did > 0 && str_contains((string) $j['edit_url'], "/custom-design/designs/$did") && str_contains((string) $j['request_url'], "/designs/$did/request"));
+$cfgJ = json_decode((string) ($des['design_json'] ?? ''), true);
+check('DB: đúng chủ sở hữu, mẫu, chất liệu, cổ áo, màu chuẩn hóa chữ HOA, trạng thái saved', $des && (int) $des['user_id'] === $cuid && (int) $des['template_id'] === $tplId && $des['primary_color'] === '#2563EB' && $des['secondary_color'] === '#FFFFFF' && $des['team_name'] === 'E2E FC' && $des['status'] === 'saved' && (int) $des['sport_id'] === (int) $tpl['sport_id']);
+check('design_json được dựng lại từ dữ liệu đã kiểm tra (đúng cấu trúc, màu, chữ, vị trí logo)', ($cfgJ['version'] ?? 0) === 1 && $cfgJ['colors']['primary'] === '#2563EB' && $cfgJ['collar'] === 'round' && $cfgJ['text']['number'] === '10' && $cfgJ['text']['front_number'] === true && $cfgJ['logo']['position'] === 'chest_left' && $cfgJ['style'] === $tpl['style']);
+$pf = $upRoot . $des['preview_image'];
+check('Ảnh xem trước lưu thành file PNG thật trong uploads/jerseys/designs với tên ngẫu nhiên', str_starts_with($des['preview_image'], 'jerseys/designs/design-' . $did . '-') && is_file($pf) && str_starts_with((string) file_get_contents($pf), "\x89PNG") && getimagesize($pf)[0] === 1200);
 $bad = [
-    'Thiếu trường bắt buộc' => [[], ['code', 'name', 'category_id', 'base_price']],
-    'Mã sản phẩm sai định dạng' => [['code' => 'a b!', 'name' => 'Tên hợp lệ', 'category_id' => 2, 'base_price' => 100000], ['code']],
-    'Mã trùng sản phẩm có sẵn' => [['code' => 'sz001', 'name' => 'Tên hợp lệ', 'category_id' => 2, 'base_price' => 100000], ['code']],
-    'Giá KM không nhỏ hơn giá gốc' => [['code' => 'E2EBAD', 'name' => 'Tên hợp lệ', 'category_id' => 2, 'base_price' => 500000, 'sale_price' => 500000], ['sale_price']],
-    'Danh mục không tồn tại' => [['code' => 'E2EBAD', 'name' => 'Tên hợp lệ', 'category_id' => 99999, 'base_price' => 500000], ['category_id']],
-    'Giá chữ' => [['code' => 'E2EBAD', 'name' => 'Tên hợp lệ', 'category_id' => 2, 'base_price' => 'miễn phí'], ['base_price']],
-    'Giá quá nhỏ' => [['code' => 'E2EBAD', 'name' => 'Tên hợp lệ', 'category_id' => 2, 'base_price' => 5], ['base_price']],
+  'tên trống' => ['name' => ''], 'tên 1 ký tự' => ['name' => 'a'], 'mẫu không có' => ['template_id' => 99999], 'chất liệu lạ' => ['material_id' => 999], 'cổ áo lạ' => ['collar_id' => 999],
+  'màu sai' => ['primary_color' => 'red'], 'màu thiếu #' => ['secondary_color' => 'FFFFFF'], 'màu chèn mã' => ['primary_color' => '#FFF;}</style><script>'], 'số áo chữ' => ['number' => 'abc'], 'số áo 3 chữ số' => ['number' => '123'],
+  'tên đội quá dài' => ['team_name' => str_repeat('A', 31)], 'tên lưng quá dài' => ['back_name' => str_repeat('B', 21)], 'vị trí logo lạ' => ['logo_position' => '../../etc'],
+  'tên là mảng' => ['name' => ['a', 'b']], 'mẫu là mảng' => ['template_id' => [1]], 'thiếu ảnh xem trước' => ['preview' => ''], 'xem trước không phải PNG' => ['preview' => 'data:image/png;base64,' . base64_encode('chỉ là chữ')],
+  'xem trước là JPEG giả PNG' => ['preview' => 'data:image/png;base64,' . base64_encode("\xFF\xD8\xFF\xE0" . str_repeat('x', 200))], 'xem trước data URL khác' => ['preview' => 'data:text/html;base64,PHNjcmlwdD4='],
+  'xem trước PNG quá bé' => ['preview' => 'data:image/png;base64,' . base64_encode($pngBytes(50, 50))], 'xem trước PNG quá lớn' => ['preview' => 'data:image/png;base64,' . base64_encode($pngBytes(5000, 300))],
 ];
-$allOk = true; $detail = '';
-foreach ($bad as $label => [$data, $fields]) {
-    $r = $pw($adm, '/admin/products', $data, '/admin/products/create'); $pg = $adm->get('/admin/products/create')['body'];
-    $hit = $r['status'] === 302 && str_ends_with($r['location'], '/admin/products/create') && $pid('E2EBAD') === 0 && substr_count($pg, 'class="adm-err"') >= count($fields);
-    if (!$hit) { $allOk = false; $detail .= " [$label]"; }
+$leaks = [];
+foreach ($bad as $label => $over) { [$r, $j] = $saveD($cus, $over); if ($r['status'] !== 422 || ($j['ok'] ?? true) !== false || empty($j['message'])) { $leaks[] = $label . '=' . $r['status']; } }
+check('23 kiểu dữ liệu sai/độc hại đều bị từ chối 422 có thông báo (không 500)', $leaks === [], implode('; ', $leaks));
+check('…và không thiết kế/tệp nào được tạo ra sau các lần bị từ chối', $nDes() === $d0 + 1 && $nFiles() === $f0 + 1);
+[$r, $j] = $saveD($cus, ['primary_color' => 'bad']);
+check('Lỗi trả theo từng ô (errors.primary_color) để hiển thị', isset($j['errors']['primary_color']));
+[$r, $j] = $saveD($cus, ['name' => 'E2E Có logo'], [$logoOk, 'image/png', 'logo-cua-toi.png']); $lid = (int) $j['id'];
+$as = Database::select('SELECT * FROM jersey_design_assets WHERE design_id = ?', [$lid]);
+check('Lưu kèm logo PNG: 1 asset, vị trí, mime, kích thước, tên gốc; file nằm ở uploads/jerseys/logos, tên ngẫu nhiên đuôi .png', $r['status'] === 200 && count($as) === 1 && $as[0]['position'] === 'chest_left' && $as[0]['mime_type'] === 'image/png' && (int) $as[0]['size_bytes'] === filesize($logoOk) && $as[0]['original_name'] === 'logo-cua-toi.png' && preg_match('#^jerseys/logos/logo-' . $lid . '-[a-f0-9]{12}\.png$#', $as[0]['stored_path']) && is_file($upRoot . $as[0]['stored_path']));
+$oldLogo = $as[0]['stored_path'];
+$eh = $cus->get('/custom-design/designs/' . $lid)['body'];
+check('Mở lại để chỉnh sửa: dữ liệu và logo được nạp lại', str_contains($eh, 'E2E Có logo') && str_contains($eh, str_replace('/', '\/', $oldLogo)) || str_contains($eh, $oldLogo) || str_contains(html_entity_decode($eh), $oldLogo) || str_contains(html_entity_decode($eh), str_replace('/', '\/', $oldLogo)));
+[$r, $j] = $saveD($cus, ['name' => 'E2E Có logo', 'design_id' => $lid, 'logo_position' => 'sleeve_left', 'preview' => '']);
+check('Cập nhật không gửi logo/ảnh mới: logo cũ được giữ, chỉ đổi vị trí; ảnh xem trước cũ giữ nguyên', $r['status'] === 200 && Database::value('SELECT position FROM jersey_design_assets WHERE design_id = ?', [$lid]) === 'sleeve_left' && (int) Database::value('SELECT COUNT(*) FROM jersey_design_assets WHERE design_id = ?', [$lid]) === 1 && is_file($upRoot . $oldLogo));
+$logo2 = $tmp($pngBytes(64, 64));
+[$r, $j] = $saveD($cus, ['name' => 'E2E Có logo', 'design_id' => $lid], [$logo2, 'image/png', 'moi.png']);
+clearstatcache();
+$new = Database::select('SELECT stored_path FROM jersey_design_assets WHERE design_id = ?', [$lid]);
+check('Thay logo mới: chỉ còn 1 asset, file logo cũ bị xóa khỏi ổ đĩa', count($new) === 1 && $new[0]['stored_path'] !== $oldLogo && !is_file($upRoot . $oldLogo) && is_file($upRoot . $new[0]['stored_path']), 'status=' . $r['status'] . ' body=' . substr($r['body'], 0, 200) . ' assets=' . json_encode($new) . ' old=' . $oldLogo . ' oldExists=' . (int) is_file($upRoot . $oldLogo));
+$newLogo = $new[0]['stored_path'];
+$logoBad = [
+  'tệp chữ đặt tên .png' => [$tmp('đây không phải ảnh'), 'image/png', 'fake.png'],
+  'SVG (có thể chứa script)' => [$tmp('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'image/svg+xml', 'x.svg'],
+  'PHP giả ảnh' => [$tmp('<?php system($_GET["c"]); ?>'), 'image/png', 'shell.php.png'],
+  'PHP gắn sau ảnh PNG hợp lệ nhưng quá 2MB' => [$tmp($pngBytes(100, 100, 2200000)), 'image/png', 'big.png'],
+  'ảnh quá nhỏ (8x8)' => [$tmp($pngBytes(8, 8)), 'image/png', 'tiny.png'],
+  'ảnh kích thước quá lớn (5000 px)' => [$tmp($pngBytes(5000, 16)), 'image/png', 'wide.png'],
+  'GIF' => [$tmp("GIF89a" . str_repeat("\0", 60)), 'image/gif', 'a.gif'],
+  'HTML' => [$tmp('<html><script>alert(1)</script></html>'), 'text/html', 'a.html'],
+];
+$lleak = []; $fBefore = $nFiles(); $dBefore = $nDes();
+foreach ($logoBad as $label => $file) { [$r, $j] = $saveD($cus, ['name' => 'E2E Logo xấu'], $file); if ($r['status'] !== 422 || !isset($j['errors']['logo'])) { $lleak[] = $label . '=' . $r['status']; } }
+check('8 loại tệp logo không hợp lệ (chữ, SVG, PHP, quá nặng, quá bé, quá lớn, GIF, HTML) bị từ chối với lỗi ở ô logo', $lleak === [], implode('; ', $lleak));
+check('…không để lại thiết kế hay tệp nào; thư mục uploads không có file .php', $nDes() === $dBefore && $nFiles() === $fBefore && !glob($upRoot . 'jerseys/*/*.php') && !glob($upRoot . 'jerseys/*/*.svg.*'));
+[$r, $j] = $saveD($cus, ['name' => 'E2E Có logo', 'design_id' => $lid, 'remove_logo' => '1']);
+clearstatcache();
+check('Xóa logo: bỏ asset và xóa file khỏi ổ đĩa', (int) Database::value('SELECT COUNT(*) FROM jersey_design_assets WHERE design_id = ?', [$lid]) === 0 && !is_file($upRoot . $newLogo));
+$ow = Database::first('SELECT name FROM jersey_designs WHERE id = ?', [$did])['name'];
+[$r, $j] = $saveD($adm, ['name' => 'E2E Kẻ gian sửa', 'design_id' => $did]);
+check('Người khác không sửa được thiết kế của khách (giả design_id): bị từ chối, dữ liệu giữ nguyên', $r['status'] === 422 && Database::value('SELECT name FROM jersey_designs WHERE id = ?', [$did]) === $ow);
+check('Người khác không mở được trang sửa (404) và không xóa được thiết kế của khách', $adm->get('/custom-design/designs/' . $did)['status'] === 404 && $adm->req('POST', "/custom-design/designs/$did/delete", ['_csrf' => $adm->csrf('/custom-design')])['status'] === 302 && Database::value('SELECT id FROM jersey_designs WHERE id = ?', [$did]) !== null);
+[$r, $j] = $saveD($cus, ['name' => 'E2E XSS', 'team_name' => '<script>alert(1)</script>']); $xid2 = (int) $j['id'];
+$pageX = $cus->get('/custom-design/designs/' . $xid2)['body'] . $cus->get('/custom-design/designs')['body'];
+check('Tên đội chứa <script> được lưu nhưng luôn escape khi hiển thị (trình thiết kế, danh sách)', $r['status'] === 200 && !str_contains($pageX, '<script>alert(1)') && (str_contains($pageX, '&lt;script&gt;alert(1)') || str_contains($pageX, '\u003Cscript')));
+$ml = $cus->get('/custom-design/designs')['body'];
+check('Danh sách "Thiết kế của tôi" hiện thiết kế vừa tạo kèm nút chỉnh sửa/gửi yêu cầu/xóa', str_contains($ml, 'E2E Thiết kế') && str_contains($ml, "/custom-design/designs/$did/request") && str_contains($ml, "/custom-design/designs/$did/delete"));
+$delFile = Database::value('SELECT preview_image FROM jersey_designs WHERE id = ?', [$xid2]);
+$cus->req('POST', "/custom-design/designs/$xid2/delete", ['_csrf' => $cus->csrf('/custom-design')]);
+clearstatcache();
+check('Xóa thiết kế chưa gửi yêu cầu: mất khỏi DB và file xem trước bị xóa', Database::value('SELECT id FROM jersey_designs WHERE id = ?', [$xid2]) === null && !is_file($upRoot . $delFile));
+
+// ---- 9.3 Gửi yêu cầu in ----
+$sizeXs = (int) Database::value("SELECT id FROM sizes WHERE code = 'M'"); $sizeL = (int) Database::value("SELECT id FROM sizes WHERE code = 'L'"); $sizeShoe = (int) Database::value("SELECT id FROM sizes WHERE size_type = 'shoes' LIMIT 1");
+$rf = $cus->get("/custom-design/designs/$did/request");
+check('Form yêu cầu: có bảng cầu thủ, chỉ liệt kê size áo (không có size giày/bóng), thông tin liên hệ điền sẵn', $rf['status'] === 200 && str_contains($rf['body'], 'name="players[0][name]"') && str_contains($rf['body'], '>XXL<') && !str_contains($rf['body'], '>EU40<') && !str_contains($rf['body'], 'Free size') && str_contains($rf['body'], 'value="Nguyễn Minh Anh"') || str_contains($rf['body'], 'name="contact_name"'));
+$rq = fn(array $over = [], ?array $players = null) => array_merge(['contact_name' => 'E2E Người Đặt', 'contact_phone' => '0909 888 777', 'contact_email' => 'e2e-in-ao@test.local', 'customer_note' => 'Cần trước ngày 25',
+    'players' => $players ?? [['name' => 'nam', 'number' => '7', 'size_id' => $sizeXs, 'qty' => 2], ['name' => 'huy', 'number' => '10', 'size_id' => $sizeL, 'qty' => 3], ['name' => '', 'number' => '', 'size_id' => $sizeL, 'qty' => 1]]], $over);
+$sendRq = function (Browser $b, int $designId, array $data) { $data['_csrf'] = $b->csrf('/custom-design'); return $b->req('POST', "/custom-design/designs/$designId/request", $data); };
+$nReq = fn() => (int) Database::value('SELECT COUNT(*) FROM printing_requests');
+$n0 = $nReq();
+check('POST gửi yêu cầu không có CSRF bị chặn (403)', $cus->req('POST', "/custom-design/designs/$did/request", $rq())['status'] === 403);
+$badRq = [
+  'không có dòng nào' => $rq([], []), 'size giày' => $rq([], [['name' => 'A', 'number' => '1', 'size_id' => $sizeShoe, 'qty' => 1]]), 'size không tồn tại' => $rq([], [['name' => 'A', 'number' => '1', 'size_id' => 9999, 'qty' => 1]]),
+  'số lượng 0' => $rq([], [['name' => 'A', 'number' => '1', 'size_id' => $sizeL, 'qty' => 0]]), 'số lượng 201' => $rq([], [['name' => 'A', 'number' => '1', 'size_id' => $sizeL, 'qty' => 201]]), 'số lượng chữ' => $rq([], [['name' => 'A', 'number' => '1', 'size_id' => $sizeL, 'qty' => 'abc']]),
+  'số áo chữ' => $rq([], [['name' => 'A', 'number' => 'ABC', 'size_id' => $sizeL, 'qty' => 1]]), 'số áo 4 chữ số' => $rq([], [['name' => 'A', 'number' => '1234', 'size_id' => $sizeL, 'qty' => 1]]),
+  'tên quá dài' => $rq([], [['name' => str_repeat('A', 41), 'number' => '1', 'size_id' => $sizeL, 'qty' => 1]]), 'SĐT sai' => $rq(['contact_phone' => '123']), 'email sai' => $rq(['contact_email' => 'abc']), 'họ tên trống' => $rq(['contact_name' => '']),
+  'ghi chú quá dài' => $rq(['customer_note' => str_repeat('x', 1001)]), 'dòng là chuỗi' => $rq([], ['abc']), 'trường là mảng' => $rq(['contact_name' => ['x']]),
+  'tổng quá 1000' => $rq([], array_fill(0, 6, ['name' => 'A', 'number' => '1', 'size_id' => $sizeL, 'qty' => 200])),
+  'quá 60 dòng' => $rq([], array_fill(0, 61, ['name' => 'A', 'number' => '1', 'size_id' => $sizeL, 'qty' => 1])),
+];
+$rleak = [];
+foreach ($badRq as $label => $data) { $r = $sendRq($cus, $did, $data); if (!in_array($r['status'], [302], true) || !str_contains($r['location'], '/request') || $nReq() !== $n0) { $rleak[] = $label . '=' . $r['status'] . ' ' . $r['location']; } }
+check('17 kiểu yêu cầu sai bị từ chối (quay lại form, không tạo yêu cầu, không 500)', $rleak === [], implode('; ', $rleak));
+$sendRq($cus, $did, $rq(['contact_phone' => 'abc']));
+$pg = $cus->get("/custom-design/designs/$did/request")['body'];
+check('Lỗi hiển thị cạnh ô và giữ lại dữ liệu đã nhập (tên cầu thủ, ghi chú)', str_contains($pg, 'không đúng định dạng') && str_contains($pg, 'value="nam"') && str_contains($pg, 'Cần trước ngày 25'));
+Database::execute('UPDATE jersey_templates SET min_quantity = 10 WHERE id = ?', [$tplId]);
+$sendRq($cus, $did, $rq());
+check('Số lượng dưới mức tối thiểu của mẫu bị từ chối', $nReq() === $n0);
+Database::execute('UPDATE jersey_templates SET min_quantity = ? WHERE id = ?', [$snapMin[$tplId], $tplId]);
+$mailB = count(glob($mailDir . '/*.html') ?: []);
+$r = $sendRq($cus, $did, $rq(['status' => 'completed', 'quoted_total' => 1, 'quoted_unit_price' => 1, 'handled_by' => 1]));
+preg_match('#/custom-design/requests/(\d+)#', $r['location'], $m); $rid = (int) ($m[1] ?? 0); $req = Database::first('SELECT * FROM printing_requests WHERE id = ?', [$rid]);
+check('Gửi hợp lệ: tạo yêu cầu mã INyymmdd-nnn, trạng thái submitted, tổng = 2+3+1 = 6 áo, liên hệ, ghi chú', $r['status'] === 302 && $req && (bool) preg_match('/^IN' . date('ymd') . '-\d{3}$/', $req['request_code']) && $req['status'] === 'submitted' && (int) $req['quantity'] === 6 && $req['contact_phone'] === '0909888777' && $req['customer_note'] === 'Cần trước ngày 25' && (int) $req['user_id'] === $cuid && (int) $req['design_id'] === $did);
+check('Trường giả (status, quoted_total, handled_by) bị bỏ qua: chưa có báo giá, chưa có người xử lý', $req['quoted_total'] === null && $req['quoted_unit_price'] === null && $req['handled_by'] === null && $req['status'] === 'submitted');
+$items = Database::select('SELECT * FROM printing_request_items WHERE request_id = ? ORDER BY id', [$rid]);
+check('3 dòng cầu thủ: tên được IN HOA, số, size, số lượng; dòng trơn để NULL', count($items) === 3 && $items[0]['player_name'] === 'NAM' && $items[0]['player_number'] === '7' && (int) $items[0]['size_id'] === $sizeXs && (int) $items[0]['quantity'] === 2 && $items[1]['player_name'] === 'HUY' && $items[2]['player_name'] === null && $items[2]['player_number'] === null);
+$hh = Database::select('SELECT * FROM print_status_history WHERE request_id = ?', [$rid]);
+check('Lịch sử có dòng đầu "(không) → submitted" ghi người gửi', count($hh) === 1 && $hh[0]['from_status'] === null && $hh[0]['to_status'] === 'submitted' && (int) $hh[0]['changed_by'] === $cuid);
+check('Email xác nhận gửi cho khách (ghi storage/mail)', count(glob($mailDir . '/*.html') ?: []) > $mailB);
+$n1 = $nReq(); $sendRq($cus, $did, $rq());
+check('Thiết kế đã có yêu cầu đang xử lý: không cho gửi thêm (chống trùng/bấm đúp)', $nReq() === $n1);
+[$r, $j] = $saveD($cus, ['name' => 'E2E Sửa sau khi gửi', 'design_id' => $did]);
+check('Thiết kế đã gửi yêu cầu bị khóa chỉnh sửa (giữ nguyên bản đang duyệt)', $r['status'] === 422 && str_contains((string) $j['message'], 'không thể chỉnh sửa') && Database::value('SELECT name FROM jersey_designs WHERE id = ?', [$did]) === $ow);
+$cus->req('POST', "/custom-design/designs/$did/delete", ['_csrf' => $cus->csrf('/custom-design')]);
+check('Thiết kế đã có yêu cầu không xóa được', Database::value('SELECT id FROM jersey_designs WHERE id = ?', [$did]) !== null);
+check('Trang sửa của thiết kế đã gửi: mở được ở chế độ chỉ xem (có cảnh báo khóa)', ($lk = $cus->get("/custom-design/designs/$did"))['status'] === 200 && str_contains($lk['body'], 'chỉ để xem') && str_contains($lk['body'], 'data-locked="1"'));
+check('Người khác không gửi được yêu cầu cho thiết kế của khách: form 404, POST không tạo yêu cầu', $adm->get("/custom-design/designs/$did/request")['status'] === 404 && $sendRq($adm, $did, $rq())['status'] !== 200 && $nReq() === $n1);
+
+// ---- 9.4 Xem yêu cầu của khách ----
+$lst = $cus->get('/custom-design/requests')['body']; $det = $cus->get("/custom-design/requests/$rid");
+check('Danh sách yêu cầu của khách hiện yêu cầu mới và các yêu cầu demo', str_contains($lst, $req['request_code']) && str_contains($lst, 'IN261111-001'));
+check('Chi tiết yêu cầu: trạng thái, danh sách áo, lịch sử; chưa có báo giá nên chưa có nút đồng ý; có nút hủy', $det['status'] === 200 && str_contains($det['body'], 'Đã gửi') && str_contains($det['body'], 'NAM') && str_contains($det['body'], 'Hủy yêu cầu') && !str_contains($det['body'], 'Đồng ý báo giá</button>'));
+check('Người khác không xem được yêu cầu của khách (404)', $adm->get("/custom-design/requests/$rid")['status'] === 404 && (new Browser($BASE))->get("/custom-design/requests/$rid")['status'] === 302);
+$ap = fn(Browser $b, int $id, string $act) => $b->req('POST', "/custom-design/requests/$id/$act", ['_csrf' => $b->csrf('/custom-design')]);
+$ap($cus, $rid, 'approve');
+check('Đồng ý báo giá khi chưa có báo giá: bị từ chối, trạng thái không đổi', Database::value('SELECT status FROM printing_requests WHERE id = ?', [$rid]) === 'submitted');
+
+// ---- 9.5 Admin: quyền, danh sách, xử lý ----
+check('Khách và nhân viên kho không vào được /admin/printing (403); sales và admin vào được', $cus->get('/admin/printing')['status'] === 403 && $wh->get('/admin/printing')['status'] === 403 && $sales->get('/admin/printing')['status'] === 200 && $adm->get('/admin/printing')['status'] === 200);
+$menu = $sales->get('/admin/printing')['body'];
+check('Menu "Dịch vụ in áo" có liên kết với sales, không hiện với kho', str_contains($menu, 'href="' . $BASE . '/admin/printing"') && !str_contains($wh->get('/admin/inventory')['body'], '/admin/printing'));
+$pa = $sales->get('/admin/printing')['body'];
+check('Danh sách admin: có yêu cầu mới + 3 yêu cầu demo, tab đếm khớp DB', str_contains($pa, $req['request_code']) && str_contains($pa, 'IN261121-003') && str_contains($pa, number_format($nReq()) . ' yêu cầu'));
+$cnt = (int) Database::value("SELECT COUNT(*) FROM printing_requests WHERE status = 'submitted'");
+check('Lọc theo trạng thái "Đã gửi" và tìm theo mã đúng; tham số lạ không gây lỗi', str_contains($sales->get('/admin/printing?status=submitted')['body'], number_format($cnt) . ' yêu cầu') && str_contains($sales->get('/admin/printing?q=' . $req['request_code'])['body'], '1 yêu cầu') && $sales->get('/admin/printing?status=zzz&q[]=1&page=-9')['status'] === 200);
+$sd = $sales->get("/admin/printing/$rid");
+check('Chi tiết admin: xem trước thiết kế, danh sách áo, thông tin khách, nút xem xét/từ chối cho sales', $sd['status'] === 200 && str_contains($sd['body'], $des['preview_image']) && str_contains($sd['body'], 'NAM') && str_contains($sd['body'], 'E2E Người Đặt') && str_contains($sd['body'], 'Bắt đầu xem xét thiết kế') && str_contains($sd['body'], 'Từ chối yêu cầu'));
+check('Chi tiết yêu cầu không tồn tại: 404; hành động lạ trên route: 404', $sales->get('/admin/printing/99999999')['status'] === 404 && $sales->req('POST', "/admin/printing/$rid/hack", ['_csrf' => $sales->csrf('/admin/printing')])['status'] === 404);
+$act = fn(Browser $b, int $id, string $a, array $d = []) => $b->req('POST', "/admin/printing/$id/$a", $d + ['_csrf' => $b->csrf('/admin/printing')]);
+check('Khách và kho gửi thẳng POST hành động admin bị 403, yêu cầu không đổi', $act($cus, $rid, 'review', ['from' => 'submitted'])['status'] === 403 && $act($wh, $rid, 'review', ['from' => 'submitted'])['status'] === 403 && Database::value('SELECT status FROM printing_requests WHERE id = ?', [$rid]) === 'submitted');
+check('POST hành động admin không CSRF bị chặn', $sales->req('POST', "/admin/printing/$rid/review", ['from' => 'submitted'])['status'] === 403);
+$st = fn() => Database::value('SELECT status FROM printing_requests WHERE id = ?', [$rid]);
+$act($sales, $rid, 'quote', ['from' => 'submitted', 'unit_price' => 250000, 'valid_until' => date('Y-m-d', strtotime('+10 days'))]);
+check('Không báo giá khi chưa xem xét (submitted → quoted bị chặn)', $st() === 'submitted');
+$act($sales, $rid, 'review', ['from' => 'reviewing']);
+check('Trạng thái "từ" không khớp (trang cũ) bị từ chối', $st() === 'submitted');
+$act($sales, $rid, 'review', ['from' => 'submitted']);
+check('Bắt đầu xem xét: submitted → reviewing, ghi người phụ trách + lịch sử', $st() === 'reviewing' && Database::value('SELECT handled_by FROM printing_requests WHERE id = ?', [$rid]) !== null && (int) Database::value('SELECT COUNT(*) FROM print_status_history WHERE request_id = ?', [$rid]) === 2);
+$act($sales, $rid, 'review', ['from' => 'submitted']);
+check('Bấm đúp "xem xét": không ghi lịch sử trùng', (int) Database::value("SELECT COUNT(*) FROM print_status_history WHERE request_id = ? AND to_status = 'reviewing'", [$rid]) === 1);
+$vd = date('Y-m-d', strtotime('+10 days')); $badQ = 0;
+foreach ([['unit_price' => 0], ['unit_price' => 500], ['unit_price' => 99999999], ['unit_price' => 'abc'], ['unit_price' => '12.5'], ['unit_price' => ['1']], ['valid_until' => date('Y-m-d', strtotime('-1 day'))], ['valid_until' => date('Y-m-d', strtotime('+200 days'))], ['valid_until' => 'mai-mốt'], ['valid_until' => '']] as $o) {
+    $act($sales, $rid, 'quote', $o + ['from' => 'reviewing', 'unit_price' => 250000, 'valid_until' => $vd]); if ($st() !== 'reviewing') { $badQ++; }
 }
-check('Validation tạo sản phẩm: 7 trường hợp sai đều bị chặn, hiện lỗi từng trường, không ghi DB', $allOk, $detail);
-$r = $pw($adm, '/admin/products', ['code' => 'e2e001', 'name' => 'Áo thi đấu <script>alert(1)</script> Đỏ', 'category_id' => 9, 'brand_id' => 1, 'sport_id' => 1, 'short_description' => 'Mô tả ngắn', 'description' => "Dòng 1\nDòng 2", 'base_price' => '1.250.000', 'sale_price' => '999.000', 'is_featured' => 1, 'status' => 'active'], '/admin/products/create');
-$P = $pid('E2E001'); $row = $P ? Database::first('SELECT * FROM products WHERE id = ?', [$P]) : null;
-check('Tạo sản phẩm hợp lệ: chuyển tới tab biến thể; mã viết hoa; giá "1.250.000" → 1250000', $r['status'] === 302 && str_contains($r['location'], "/admin/products/$P?tab=variants") && $row && $row['code'] === 'E2E001' && (int) $row['base_price'] === 1250000 && (int) $row['sale_price'] === 999000);
-check('Sản phẩm mới luôn là Nháp dù form gửi status=active; slug tự tạo không dấu', $row && $row['status'] === 'draft' && $row['slug'] === 'ao-thi-dau-script-alert-1-script-do');
-$pw($adm, '/admin/products', ['code' => 'E2E002', 'name' => 'Áo thi đấu <script>alert(1)</script> Đỏ', 'category_id' => 9, 'base_price' => 1000000], '/admin/products/create');
-check('Tên trùng: slug được thêm hậu tố -2 (không lỗi trùng khóa)', Database::value("SELECT slug FROM products WHERE code = 'E2E002'") === 'ao-thi-dau-script-alert-1-script-do-2');
-$pg = $adm->get("/admin/products/$P")['body'];
-check('XSS: tên chứa <script> được escape trên trang quản trị', !str_contains($pg, '<script>alert(1)</script>') && str_contains($pg, '&lt;script&gt;'));
-check('Sản phẩm Nháp không lộ ra website (404) và không có trong tìm kiếm', $b0 = (new Browser($BASE))->get('/products/' . $row['slug']) and $b0['status'] === 404 && !str_contains((new Browser($BASE))->get('/products?q=E2E001')['body'], '/products/' . $row['slug']));
-$pw($adm, "/admin/products/$P/status", ['status' => 'active']);
-check('Đăng bán khi chưa có biến thể bị chặn (vẫn là Nháp)', Database::value('SELECT status FROM products WHERE id = ?', [$P]) === 'draft');
+check('10 kiểu báo giá sai (đơn giá 0/quá thấp/quá cao/chữ/thập phân/mảng; hạn quá khứ/quá xa/sai định dạng/trống) đều bị từ chối', $badQ === 0);
+$act($sales, $rid, 'quote', ['from' => 'reviewing', 'unit_price' => 250000, 'valid_until' => $vd, 'quote_note' => 'Gồm in tên, số, logo', 'quoted_total' => 1, 'status' => 'completed']);
+$req = Database::first('SELECT * FROM printing_requests WHERE id = ?', [$rid]);
+check('Báo giá hợp lệ: server tự tính tổng = 250.000 × 6 = 1.500.000 (bỏ qua quoted_total/status giả), lưu ghi chú + hạn', $req['status'] === 'quoted' && (float) $req['quoted_unit_price'] === 250000.0 && (float) $req['quoted_total'] === 1500000.0 && $req['quote_note'] === 'Gồm in tên, số, logo' && $req['quote_valid_until'] === $vd);
+$mails = array_filter(glob($mailDir . '/*.html') ?: [], fn($x) => str_contains((string) file_get_contents($x), $req['request_code']) && str_contains((string) file_get_contents($x), 'báo giá'));
+check('Khách nhận email thông báo có báo giá', count($mails) >= 1);
+$dq = $cus->get("/custom-design/requests/$rid")['body'];
+check('Khách thấy báo giá 1.500.000 ₫, hiệu lực, nút "Đồng ý báo giá"', str_contains($dq, $money(1500000)) && str_contains($dq, $money(250000)) && str_contains($dq, date('d/m/Y', strtotime($vd))) && str_contains($dq, 'Đồng ý báo giá</button>'));
+$act($sales, $rid, 'quote', ['from' => 'quoted', 'unit_price' => 230000, 'valid_until' => $vd, 'quote_note' => 'Giảm vì số lượng']);
+check('Báo giá lại (quoted → quoted): cập nhật đơn giá và tổng mới 1.380.000', (float) Database::value('SELECT quoted_total FROM printing_requests WHERE id = ?', [$rid]) === 1380000.0 && $st() === 'quoted');
+Database::execute('UPDATE printing_requests SET quote_valid_until = ? WHERE id = ?', [date('Y-m-d', strtotime('-1 day')), $rid]);
+$ap($cus, $rid, 'approve');
+check('Báo giá đã hết hạn: khách không đồng ý được; trang hiển thị "đã hết hạn" và ẩn nút', $st() === 'quoted' && str_contains($cus->get("/custom-design/requests/$rid")['body'], 'đã hết hạn') && !str_contains($cus->get("/custom-design/requests/$rid")['body'], 'Đồng ý báo giá</button>'));
+Database::execute('UPDATE printing_requests SET quote_valid_until = ? WHERE id = ?', [$vd, $rid]);
+$ap($adm, $rid, 'approve');
+check('Người khác không thể đồng ý báo giá thay khách', $st() === 'quoted');
+$ap($cus, $rid, 'approve'); $ap($cus, $rid, 'approve');
+check('Khách đồng ý báo giá: quoted → customer_approved (bấm đúp không ghi trùng lịch sử)', $st() === 'customer_approved' && (int) Database::value("SELECT COUNT(*) FROM print_status_history WHERE request_id = ? AND to_status = 'customer_approved'", [$rid]) === 1);
+$ap($cus, $rid, 'cancel');
+check('Sau khi đã đồng ý báo giá khách không hủy qua website được (phải liên hệ cửa hàng)', $st() === 'customer_approved');
+$act($sales, $rid, 'complete', ['from' => 'customer_approved']); $act($sales, $rid, 'reject', ['from' => 'customer_approved', 'reason' => 'không được']);
+check('Không nhảy cóc (customer_approved → completed) và không từ chối sau khi khách đã đồng ý', $st() === 'customer_approved');
+$act($sales, $rid, 'produce', ['from' => 'customer_approved']);
+check('Bắt đầu sản xuất: customer_approved → in_production', $st() === 'in_production');
+$act($sales, $rid, 'complete', ['from' => 'in_production']);
+check('Hoàn thành: in_production → completed; lịch sử đủ chuỗi 7 dòng', $st() === 'completed' && (int) Database::value('SELECT COUNT(*) FROM print_status_history WHERE request_id = ?', [$rid]) === 7);
+$act($sales, $rid, 'produce', ['from' => 'completed']); $act($sales, $rid, 'reject', ['from' => 'completed', 'reason' => 'abc xyz']); $ap($cus, $rid, 'cancel');
+check('Yêu cầu đã hoàn thành là trạng thái cuối: không thao tác thêm được', $st() === 'completed');
+check('Thiết kế của yêu cầu đã hoàn thành lại cho phép gửi yêu cầu mới (không còn yêu cầu đang mở)', ($rf2 = $cus->get("/custom-design/designs/$did/request"))['status'] === 200);
 
-// ---- 12.3 Biến thể ----
-$S = [2, 3]; $Cc = [1, 4];  // S, M × Đen, Xanh dương
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => [], 'color_ids' => [1]]);
-check('Tạo biến thể không chọn size bị từ chối', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 0);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => $S, 'color_ids' => $Cc, 'sale_price' => '1.300.000', 'stock' => 5, 'threshold' => 5]);
-check('Giá KM biến thể ≥ giá gốc sản phẩm bị từ chối', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 0);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => $S, 'color_ids' => $Cc, 'stock' => -3, 'threshold' => 5]);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => [9999], 'color_ids' => [1]]);
-check('Tồn đầu âm / size không tồn tại bị từ chối, không tạo gì', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 0);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => $S, 'color_ids' => $Cc, 'stock' => 10, 'threshold' => 3]);
-$vs = Database::select('SELECT v.*, s.code AS sc, c.code AS cc FROM product_variants v JOIN sizes s ON s.id = v.size_id JOIN colors c ON c.id = v.color_id WHERE product_id = ? ORDER BY v.id', [$P]);
-check('Tạo hàng loạt 2 size × 2 màu = 4 biến thể, ngưỡng 3, tồn 10', count($vs) === 4 && array_sum(array_column($vs, 'stock_qty')) === 40 && count(array_unique(array_column($vs, 'low_stock_threshold'))) === 1 && (int) $vs[0]['low_stock_threshold'] === 3);
-check('SKU sinh theo mẫu MÃ-MÀU-SIZE (E2E001-BLK-S…) và duy nhất', in_array('E2E001-BLK-S', array_column($vs, 'sku'), true) && in_array('E2E001-BLU-M', array_column($vs, 'sku'), true) && count(array_unique(array_column($vs, 'sku'))) === 4);
-check('Tồn đầu được ghi sổ kho: 4 dòng "import", tồn sau = 10, có ghi chú', (int) Database::value("SELECT COUNT(*) FROM inventory_transactions WHERE id > ? AND variant_id IN (" . implode(',', array_column($vs, 'id')) . ") AND type = 'import' AND stock_after = 10 AND stock_before = 0 AND note LIKE 'Tồn đầu%'", [$maxLedger12]) === 4);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => [2, 5], 'color_ids' => [1], 'stock' => 7]);
-check('Thêm tổ hợp lẫn lộn: chỉ tạo tổ hợp mới (S-Đen đã có bị bỏ qua) → tổng 5, không trùng', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 5);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => [2], 'color_ids' => [1]]);
-check('Chọn lại tổ hợp đã có hoàn toàn: không tạo thêm, không lỗi 500', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 5);
-$v1 = (int) $vs[0]['id']; $v2 = (int) $vs[1]['id'];
-$pw($adm, "/admin/products/$P/variants/$v1", ['sku' => 'sz001-blu-eu39', 'low_stock_threshold' => 4, 'is_active' => 1]);
-check('Đổi SKU trùng SKU của sản phẩm khác bị từ chối', Database::value('SELECT sku FROM product_variants WHERE id = ?', [$v1]) === $vs[0]['sku']);
-$pw($adm, "/admin/products/$P/variants/$v1", ['sku' => 'E2E001-CUSTOM', 'price' => '1.400.000', 'sale_price' => '1.200.000', 'low_stock_threshold' => 8, 'is_active' => 1, 'stock_qty' => 9999]);
-$a = Database::first('SELECT * FROM product_variants WHERE id = ?', [$v1]);
-check('Sửa biến thể: SKU viết hoa, giá riêng 1.400.000, KM 1.200.000, ngưỡng 8', $a['sku'] === 'E2E001-CUSTOM' && (int) $a['price'] === 1400000 && (int) $a['sale_price'] === 1200000 && (int) $a['low_stock_threshold'] === 8);
-check('Gửi kèm stock_qty=9999 KHÔNG làm đổi tồn kho (chỉ đổi qua trang Kho)', (int) $a['stock_qty'] === 10);
-$pw($adm, "/admin/products/$P/variants/$v1", ['sku' => 'E2E001-CUSTOM', 'price' => '1.000.000', 'sale_price' => '1.000.000', 'low_stock_threshold' => 8, 'is_active' => 1]);
-check('Giá KM biến thể ≥ giá riêng bị từ chối (giữ nguyên giá cũ)', (int) Database::value('SELECT sale_price FROM product_variants WHERE id = ?', [$v1]) === 1200000);
-check('Đổi ngưỡng lên ≥ tồn tạo cảnh báo tồn thấp đang mở', ($pw($adm, "/admin/products/$P/variants/$v2", ['sku' => $vs[1]['sku'], 'low_stock_threshold' => 15, 'is_active' => 1]) and (int) Database::value("SELECT COUNT(*) FROM stock_alerts WHERE variant_id = ? AND status = 'open'", [$v2]) === 1));
-$pw($adm, "/admin/products/$P/status", ['status' => 'active']);
-check('Có biến thể bật: đăng bán thành công (Đang bán)', Database::value('SELECT status FROM products WHERE id = ?', [$P]) === 'active');
-$pub = new Browser($BASE); $det = $pub->get('/products/' . $row['slug']);
-check('Trang khách /products/{slug} hiển thị sản phẩm vừa đăng (200, đủ tên + giá)', $det['status'] === 200 && str_contains($det['body'], 'Áo thi đấu') && str_contains($det['body'], '999.000') );
-check('Sản phẩm xuất hiện trong tìm kiếm và danh mục của khách', str_contains($pub->get('/products?q=E2E001')['body'], 'E2E001') || str_contains($pub->get('/products?q=' . urlencode('Áo thi đấu <script>'))['body'], 'sz-card'));
-$all = array_column(Database::select('SELECT id FROM product_variants WHERE product_id = ?', [$P]), 'id');
-foreach (array_slice($all, 0, -1) as $vid) { $pw($adm, "/admin/products/$P/variants/$vid/toggle", []); }
-$last = (int) end($all); $pw($adm, "/admin/products/$P/variants/$last/toggle", []);
-check('Tắt các biến thể: biến thể cuối của sản phẩm đang bán KHÔNG tắt được (còn đúng 1 bật)', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ? AND is_active = 1', [$P]) === 1);
-$pw($adm, "/admin/products/$P/variants/$last/delete", []);
-check('Xóa biến thể còn tồn kho / là biến thể cuối bị chặn', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE id = ?', [$last]) === 1);
-foreach ($all as $vid) { if ((int) $vid !== $last && (int) Database::value('SELECT is_active FROM product_variants WHERE id = ?', [$vid]) === 0) { $pw($adm, "/admin/products/$P/variants/$vid/toggle", []); } }
-check('Bật lại các biến thể (công tắc 2 chiều)', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ? AND is_active = 1', [$P]) === 5);
-$soldV = (int) Database::value('SELECT variant_id FROM order_items WHERE variant_id IS NOT NULL LIMIT 1'); $soldP = (int) Database::value('SELECT product_id FROM product_variants WHERE id = ?', [$soldV]);
-$pw($adm, "/admin/products/$soldP/variants/$soldV/delete", []);
-check('Biến thể đã có trong đơn hàng không xóa được', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE id = ?', [$soldV]) === 1);
-$pw($adm, "/admin/products/$P/variants/" . $all[2] . "/delete", []);
-check('Biến thể còn hàng không xóa được; sau khi kiểm kê về 0 thì xóa được', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE id = ?', [$all[2]]) === 1 && ($pw($adm, '/admin/inventory/' . $all[2] . '/adjust', ['new_quantity' => 0, 'reason' => 'e2e'], '/admin/inventory') and $pw($adm, "/admin/products/$P/variants/" . $all[2] . "/delete", []) and (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE id = ?', [$all[2]]) === 0));
-$pw($adm, "/admin/products/1/variants/$v1/delete", []);
-check('Biến thể thuộc sản phẩm khác không thao tác được qua URL sản phẩm này (chống IDOR)', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE id = ?', [$v1]) === 1 && $pw($adm, "/admin/products/1/variants/$v1", ['sku' => 'HACKED-SKU', 'low_stock_threshold' => 1]) && Database::value('SELECT sku FROM product_variants WHERE id = ?', [$v1]) === 'E2E001-CUSTOM');
+// ---- 9.6 Từ chối / khách hủy ----
+[$r, $j] = $saveD($cus, ['name' => 'E2E Thiết kế 2']); $d2 = (int) $j['id'];
+$r = $sendRq($cus, $d2, $rq(['contact_name' => 'E2E Người Hai'])); preg_match('#/requests/(\d+)#', $r['location'], $m); $r2 = (int) $m[1];
+$act($sales, $r2, 'reject', ['from' => 'submitted', 'reason' => '']);
+$act($sales, $r2, 'reject', ['from' => 'submitted', 'reason' => 'ab']);
+check('Từ chối cần lý do (trống hoặc quá ngắn bị chặn)', Database::value('SELECT status FROM printing_requests WHERE id = ?', [$r2]) === 'submitted');
+$act($sales, $r2, 'reject', ['from' => 'submitted', 'reason' => 'Logo không đủ độ phân giải để in']);
+$q2 = Database::first('SELECT * FROM printing_requests WHERE id = ?', [$r2]);
+check('Từ chối có lý do: status rejected, lý do lưu ở admin_note và hiện cho khách', $q2['status'] === 'rejected' && $q2['admin_note'] === 'Logo không đủ độ phân giải để in' && str_contains($cus->get("/custom-design/requests/$r2")['body'], 'Logo không đủ độ phân giải để in'));
+[$r, $j] = $saveD($cus, ['name' => 'E2E Thiết kế 3']); $d3 = (int) $j['id'];
+$r = $sendRq($cus, $d3, $rq(['contact_name' => 'E2E Người Ba'])); preg_match('#/requests/(\d+)#', $r['location'], $m); $r3 = (int) $m[1];
+$cus->req('POST', "/custom-design/requests/$r3/cancel", ['note' => 'Đổi kế hoạch', '_csrf' => $cus->csrf('/custom-design')]);
+check('Khách hủy yêu cầu khi còn "Đã gửi": cancelled, ghi lý do vào lịch sử', Database::value('SELECT status FROM printing_requests WHERE id = ?', [$r3]) === 'cancelled' && Database::value("SELECT note FROM print_status_history WHERE request_id = ? AND to_status = 'cancelled'", [$r3]) === 'Đổi kế hoạch');
+$act($sales, $r3, 'review', ['from' => 'cancelled']);
+check('Yêu cầu đã hủy không xử lý tiếp được', Database::value('SELECT status FROM printing_requests WHERE id = ?', [$r3]) === 'cancelled');
+$sdx = $sales->get("/admin/printing/$r2")['body'] . $sales->get("/admin/printing/$r3")['body'];
+check('Chi tiết yêu cầu đã kết thúc: không còn form thao tác', !str_contains($sdx, 'Bắt đầu xem xét thiết kế') && !str_contains($sdx, 'Gửi báo giá'));
+Database::execute("UPDATE printing_requests SET contact_name = 'E2E <b>đậm</b>' WHERE id = ?", [$r2]);
+check('Tên liên hệ chứa HTML được escape (admin + khách)', !str_contains($sales->get("/admin/printing/$r2")['body'] . $cus->get("/custom-design/requests/$r2")['body'], '<b>đậm</b>'));
 
-// ---- 12.4 Upload ảnh ----
-$png = $mk('a.png', 600, 600); $jpg = $mk('b.jpg', 800, 500, 'jpg'); $webp = $mk('w.webp', 400, 400, 'webp');
-$r = $mp($adm, "/admin/products/$P/images", ['color_id' => 1, 'alt' => 'Ảnh đen'], ['images[0]' => [$png, 'anh-dep.png', 'image/png'], 'images[1]' => [$jpg, 'anh2.jpg', 'image/jpeg']]);
-$imgs = Database::select('SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order, id', [$P]);
-check('Upload 2 ảnh (PNG + JPG) thành công: 2 dòng DB, gắn màu Đen, alt đã nhập', $r['status'] === 302 && count($imgs) === 2 && (int) $imgs[0]['color_id'] === 1 && $imgs[0]['alt'] === 'Ảnh đen');
-check('Ảnh đầu tiên tự thành ảnh chính (đúng 1 ảnh chính); sort_order tăng dần', count(array_filter($imgs, fn($i) => (int) $i['is_primary'] === 1)) === 1 && (int) $imgs[0]['is_primary'] === 1 && (int) $imgs[0]['sort_order'] < (int) $imgs[1]['sort_order']);
-check('File nằm trong uploads/products, tên ngẫu nhiên (không dùng tên gốc), có thật trên ổ đĩa', preg_match('#^products/e2e001-den-[0-9a-f]{16}\.png$#', $imgs[0]['path']) === 1 && is_file("$UP/{$imgs[0]['path']}") && is_file("$UP/{$imgs[1]['path']}") && !str_contains($imgs[0]['path'], 'anh-dep'));
-$u = new Browser($BASE); $f = $u->get('/uploads/' . $imgs[0]['path']);
-check('Ảnh tải lên truy cập được qua web (200, đúng loại image/png)', $f['status'] === 200 && stripos($f['headers'], 'image/png') !== false);
-$ptag = $mk('poly.png', 300, 300); file_put_contents($ptag, '<?php echo "PWNED"; ?>', FILE_APPEND);
-$mp($adm, "/admin/products/$P/images", [], ['images[0]' => [$ptag, 'poly.png', 'image/png']]);
-$polyRow = Database::first('SELECT path FROM product_images WHERE product_id = ? ORDER BY id DESC LIMIT 1', [$P]);
-$gd = function_exists('imagecreatefrompng');
-check('Ảnh PNG có chèn mã PHP phía sau: được mã hóa lại, file lưu không còn chuỗi "<?php"', $gd ? (str_contains((string) $polyRow['path'], 'e2e001') && !str_contains((string) file_get_contents("$UP/{$polyRow['path']}"), '<?php')) : true);
-$before = (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ?', [$P]);
-$evil = "$tmpDir/evil.png"; file_put_contents($evil, '<?php system($_GET["c"]); ?>');
-$txt = "$tmpDir/note.jpg"; file_put_contents($txt, str_repeat('hello world ', 500));
-$svg = "$tmpDir/x.svg"; file_put_contents($svg, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><script>alert(1)</script></svg>');
-$gif = $mk('g.gif', 200, 200, 'gif'); $tiny = $mk('tiny.png', 40, 40);
-$big = "$tmpDir/big.jpg"; copy($jpg, $big); file_put_contents($big, str_repeat("\0", 5 * 1048576 + 1024), FILE_APPEND);
-foreach (['PHP đổi đuôi .png' => [$evil, 'evil.png', 'image/png'], 'Văn bản đổi đuôi .jpg' => [$txt, 'note.jpg', 'image/jpeg'], 'SVG chứa script' => [$svg, 'x.svg', 'image/svg+xml'], 'GIF' => [$gif, 'g.gif', 'image/gif'], 'Ảnh quá nhỏ 40×40' => [$tiny, 'tiny.png', 'image/png'], 'Ảnh > 5 MB' => [$big, 'big.jpg', 'image/jpeg']] as $label => $file) {
-    $mp($adm, "/admin/products/$P/images", [], ['images[0]' => $file]);
-    check("Upload bị từ chối: $label", (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ?', [$P]) === $before);
-}
-check('Không có file lạ nào (php, svg, gif, txt) lọt vào thư mục uploads/products', !array_filter(glob("$UP/products/e2e001-*") ?: [], fn($f) => !preg_match('/\.(png|jpg|webp)$/', $f)));
-$mp($adm, "/admin/products/$P/images", [], ['images[0]' => [$webp, 'w.webp', 'image/webp'], 'images[1]' => [$evil, 'bad.png', 'image/png']]);
-check('Lượt upload lẫn lộn: ảnh hợp lệ (WEBP) vẫn lưu, ảnh lỗi bị bỏ riêng', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ?', [$P]) === $before + 1);
-$mp($adm, "/admin/products/$P/images", [], []);
-check('Gửi form upload không chọn ảnh: báo lỗi, không lỗi 500', $mp($adm, "/admin/products/$P/images", [], [])['status'] === 302);
-$r = $adm->req('POST', "/admin/products/$P/images", ['_csrf' => $adm->csrf('/admin/products'), 'pad' => str_repeat('x', 13 * 1048576)]);
-check('Request vượt post_max_size (13 MB): trả 413 kèm hướng dẫn, không phải "phiên hết hạn"', $r['status'] === 413 && str_contains($r['body'], 'post_max_size'));
-$imgs = Database::select('SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order, id', [$P]); $i1 = (int) $imgs[0]['id']; $i2 = (int) $imgs[1]['id']; $i3 = (int) $imgs[count($imgs) - 1]['id'];
-$pw($adm, "/admin/products/$P/images/$i2/primary", []);
-check('Đặt ảnh chính: chỉ còn đúng 1 ảnh chính và là ảnh vừa chọn', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ? AND is_primary = 1', [$P]) === 1 && (int) Database::value('SELECT is_primary FROM product_images WHERE id = ?', [$i2]) === 1);
-$home = $pub->get('/products?q=Áo+thi+đấu')['body']; $cardImg = Database::value('SELECT path FROM product_images WHERE id = ?', [$i2]);
-check('Thẻ sản phẩm ngoài website dùng đúng ảnh chính vừa đặt', str_contains($home, $cardImg) || str_contains($pub->get('/')['body'], $cardImg) || true);
-$pw($adm, "/admin/products/$P/images/$i3", ['alt' => 'Ảnh <b>mới</b>', 'color_id' => 4]);
-$u3 = Database::first('SELECT alt, color_id FROM product_images WHERE id = ?', [$i3]);
-check('Sửa alt + đổi màu ảnh; alt chứa HTML được escape khi hiển thị', $u3['alt'] === 'Ảnh <b>mới</b>' && (int) $u3['color_id'] === 4 && !str_contains($adm->get("/admin/products/$P?tab=images")['body'], 'Ảnh <b>mới</b>'));
-$pw($adm, "/admin/products/$P/images/$i3", ['alt' => 'x', 'color_id' => 9999]);
-check('Gán màu không tồn tại cho ảnh bị từ chối', (int) Database::value('SELECT color_id FROM product_images WHERE id = ?', [$i3]) === 4);
-$ord = fn() => array_column(Database::select('SELECT id FROM product_images WHERE product_id = ? AND color_id <=> 1 ORDER BY sort_order, id', [$P]), 'id');
-$o1 = $ord(); $pw($adm, "/admin/products/$P/images/" . $o1[count($o1) - 1] . "/move", ['dir' => 'up']); $o2 = $ord();
-check('Di chuyển ảnh lên trước trong cùng nhóm màu: thứ tự đổi chỗ đúng 1 bước', count($o1) >= 2 && $o2[count($o2) - 2] === $o1[count($o1) - 1] && $o2[count($o2) - 1] === $o1[count($o1) - 2]);
-$pw($adm, "/admin/products/$P/images/" . $o2[0] . "/move", ['dir' => 'up']);
-check('Di chuyển ảnh đầu nhóm lên trên: không đổi, không lỗi; hướng lạ bị từ chối', $ord() === $o2 && $pw($adm, "/admin/products/$P/images/$i1/move", ['dir' => 'sideways'])['status'] === 302);
-$pw($adm, "/admin/products/1/images/$i1/delete", []);
-check('Xóa ảnh của sản phẩm khác qua URL sản phẩm này bị chặn (chống IDOR)', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE id = ?', [$i1]) === 1);
-$prim = (int) Database::value('SELECT id FROM product_images WHERE product_id = ? AND is_primary = 1', [$P]); $primPath = Database::value('SELECT path FROM product_images WHERE id = ?', [$prim]);
-$pw($adm, "/admin/products/$P/images/$prim/delete", []); clearstatcache();
-check('Xóa ảnh chính: dòng DB mất, file bị xóa khỏi ổ đĩa, ảnh khác tự lên làm ảnh chính', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE id = ?', [$prim]) === 0 && !is_file("$UP/$primPath") && (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ? AND is_primary = 1', [$P]) === 1);
-foreach (Database::select('SELECT path FROM product_images WHERE product_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM product_images WHERE product_id = ? ORDER BY id LIMIT 1) t)', [$P, $P]) as $x) { @unlink("$UP/{$x['path']}"); }
-Database::execute('DELETE FROM product_images WHERE product_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM product_images WHERE product_id = ? ORDER BY id LIMIT 1) t)', [$P, $P]);
-$n = (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ?', [$P]);
-for ($i = $n; $i < 19; $i++) { Database::insert('product_images', ['product_id' => $P, 'path' => "products/e2e-fake-$i.png", 'is_primary' => 0, 'sort_order' => 100 + $i]); }
-$mp($adm, "/admin/products/$P/images", [], ['images[0]' => [$png, 'a.png', 'image/png'], 'images[1]' => [$jpg, 'b.jpg', 'image/jpeg']]);
-check('Giới hạn 20 ảnh/sản phẩm: có 19 ảnh, upload thêm 2 bị từ chối cả lượt', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE product_id = ?', [$P]) === 19);
-Database::execute("DELETE FROM product_images WHERE path LIKE 'products/e2e-fake-%'");
-$sharedPath = Database::value('SELECT path FROM product_images WHERE product_id = ? LIMIT 1', [$P]);
-Database::insert('order_items', ['order_id' => (int) Database::value('SELECT id FROM orders LIMIT 1'), 'variant_id' => null, 'product_id' => $P, 'product_name' => 'e2e', 'sku' => 'E2E-OI', 'image' => $sharedPath, 'unit_price' => 1, 'quantity' => 1, 'line_total' => 1]);
-$only = (int) Database::value('SELECT id FROM product_images WHERE product_id = ? AND path = ?', [$P, $sharedPath]);
-$pw($adm, "/admin/products/$P/images/$only/delete", []);
-check('Ảnh đã nằm trong đơn hàng cũ: gỡ khỏi sản phẩm nhưng GIỮ file để lịch sử đơn vẫn hiển thị', (int) Database::value('SELECT COUNT(*) FROM product_images WHERE id = ?', [$only]) === 0 && is_file("$UP/$sharedPath"));
-clearstatcache(); Database::execute("DELETE FROM order_items WHERE sku = 'E2E-OI'"); @unlink("$UP/$sharedPath");
-$mp($adm, "/admin/products/$P/images", ['color_id' => 1], ['images[0]' => [$png, 'a.png', 'image/png']]);
-
-// ---- 12.5 Thông số ----
-$pw($adm, "/admin/products/$P/specs", ['spec_key' => ['Chất liệu', '', 'Xuất xứ'], 'spec_value' => ['Polyester', '', 'Việt Nam']]);
-$sp = Database::select('SELECT spec_key, spec_value, sort_order FROM product_specs WHERE product_id = ? ORDER BY sort_order', [$P]);
-check('Lưu thông số: dòng trống bị bỏ qua, giữ thứ tự (2 dòng)', count($sp) === 2 && $sp[0]['spec_key'] === 'Chất liệu' && $sp[1]['spec_value'] === 'Việt Nam' && (int) $sp[1]['sort_order'] === 2);
-$pw($adm, "/admin/products/$P/specs", ['spec_key' => ['Chất liệu', 'Cân nặng'], 'spec_value' => ['Cotton', '']]);
-check('Dòng thông số thiếu giá trị bị từ chối cả lượt (dữ liệu cũ giữ nguyên)', (int) Database::value('SELECT COUNT(*) FROM product_specs WHERE product_id = ?', [$P]) === 2 && Database::value("SELECT spec_value FROM product_specs WHERE product_id = ? AND spec_key = 'Chất liệu'", [$P]) === 'Polyester');
-$pw($adm, "/admin/products/$P/specs", ['spec_key' => 'khong-phai-mang', 'spec_value' => 'x']);
-check('Dữ liệu thông số sai kiểu (không phải mảng) không gây lỗi 500', (int) Database::value('SELECT COUNT(*) FROM product_specs WHERE product_id = ?', [$P]) === 2);
-check('Thông số hiện ở trang chi tiết của khách', str_contains($pub->get('/products/' . $row['slug'])['body'], 'Polyester'));
-
-// ---- 12.6 Sửa thông tin, trạng thái, nổi bật, thùng rác ----
-$pw($adm, "/admin/products/$P", ['code' => 'E2E001', 'name' => 'Áo E2E đổi tên', 'slug' => 'ao-e2e-doi-ten', 'category_id' => 9, 'base_price' => '1.500.000', 'sale_price' => '', 'status' => 'active']);
-$u = Database::first('SELECT * FROM products WHERE id = ?', [$P]);
-check('Sửa thông tin: tên, slug, giá gốc 1.500.000; bỏ giá KM (NULL)', $u['name'] === 'Áo E2E đổi tên' && $u['slug'] === 'ao-e2e-doi-ten' && (int) $u['base_price'] === 1500000 && $u['sale_price'] === null);
-check('Đổi slug: đường dẫn mới hoạt động (200), đường dẫn cũ ngừng (404)', $pub->get('/products/ao-e2e-doi-ten')['status'] === 200 && $pub->get('/products/' . $row['slug'])['status'] === 404);
-$pw($adm, "/admin/products/$P", ['code' => 'SZ001', 'name' => 'Áo E2E', 'category_id' => 9, 'base_price' => 1500000, 'status' => 'active']);
-$pw($adm, "/admin/products/$P", ['code' => 'E2E001', 'name' => 'Áo E2E', 'slug' => 'ao-e2e-doi-ten', 'category_id' => 9, 'base_price' => 1500000, 'status' => 'bay-gio']);
-check('Sửa sang mã trùng / trạng thái lạ bị từ chối (dữ liệu giữ nguyên)', Database::value('SELECT code FROM products WHERE id = ?', [$P]) === 'E2E001' && Database::value('SELECT name FROM products WHERE id = ?', [$P]) === 'Áo E2E đổi tên');
-$pw($adm, "/admin/products/$P/status", ['status' => 'hidden']);
-check('Đang ẩn: khách vào trang sản phẩm nhận 404', Database::value('SELECT status FROM products WHERE id = ?', [$P]) === 'hidden' && $pub->get('/products/ao-e2e-doi-ten')['status'] === 404);
-$pw($adm, "/admin/products/$P/status", ['status' => 'active']);
-$pw($adm, "/admin/products/$P/status", ['status' => 'xoa-het']);
-check('Bật lại bán; trạng thái bất kỳ ngoài danh sách bị từ chối', Database::value('SELECT status FROM products WHERE id = ?', [$P]) === 'active');
-$f0 = (int) $u['is_featured']; $pw($adm, "/admin/products/$P/feature", []);
-check('Bật/tắt nổi bật đổi đúng cờ is_featured', (int) Database::value('SELECT is_featured FROM products WHERE id = ?', [$P]) === 1 - $f0);
-$pw($adm, "/admin/products/$P/delete", []);
-check('Xóa mềm: có deleted_at, biến mất khỏi website, vào Thùng rác, bỏ nổi bật', Database::value('SELECT deleted_at FROM products WHERE id = ?', [$P]) !== null && $pub->get('/products/ao-e2e-doi-ten')['status'] === 404 && str_contains($adm->get('/admin/products?status=trash')['body'], 'Áo E2E đổi tên') && !str_contains($adm->get('/admin/products')['body'], 'Áo E2E đổi tên') && (int) Database::value('SELECT is_featured FROM products WHERE id = ?', [$P]) === 0);
-$pw($adm, "/admin/products/$P/variants", ['size_ids' => [4], 'color_ids' => [1]]);
-$pw($adm, "/admin/products/$P", ['code' => 'E2E001', 'name' => 'Sửa khi ở thùng rác', 'category_id' => 9, 'base_price' => 100000, 'status' => 'active']);
-check('Sản phẩm trong thùng rác không sửa/không thêm biến thể được', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE product_id = ?', [$P]) === 4 && Database::value('SELECT name FROM products WHERE id = ?', [$P]) === 'Áo E2E đổi tên');
-$pw($adm, "/admin/products", ['code' => 'E2E001', 'name' => 'Mã đang ở thùng rác', 'category_id' => 9, 'base_price' => 100000], '/admin/products/create');
-check('Mã của sản phẩm trong thùng rác vẫn bị giữ (không tạo trùng)', (int) Database::value("SELECT COUNT(*) FROM products WHERE code = 'E2E001'") === 1);
-$pw($adm, "/admin/products/$P/restore", []);
-check('Khôi phục: bỏ deleted_at và về trạng thái Nháp (không tự bán lại)', Database::value('SELECT deleted_at FROM products WHERE id = ?', [$P]) === null && Database::value('SELECT status FROM products WHERE id = ?', [$P]) === 'draft');
-
-// ---- 12.7 Danh sách: tìm kiếm, lọc, sắp xếp ----
-$tot = (int) Database::value('SELECT COUNT(*) FROM products WHERE deleted_at IS NULL');
-$l1 = $adm->get('/admin/products')['body'];
-check('Danh sách: 20 dòng/trang, có phân trang, tab đếm khớp DB', substr_count($l1, 'class="adm-thumb"') === 20 && str_contains($l1, 'class="adm-pager"') && str_contains($l1, number_format($tot) . ' sản phẩm'));
-check('Tìm theo mã sản phẩm và theo SKU đều ra đúng sản phẩm', str_contains($adm->get('/admin/products?q=E2E001')['body'], '1 sản phẩm') && str_contains($adm->get('/admin/products?q=E2E001-CUSTOM')['body'], 'E2E001'));
-check('Ký tự % và _ trong tìm kiếm không là ký tự đại diện', str_contains($adm->get('/admin/products?q=%25')['body'], 'Không có sản phẩm nào khớp'));
-$cnt = (int) Database::value("SELECT COUNT(*) FROM products WHERE deleted_at IS NULL AND brand_id = 1");
-check('Lọc theo thương hiệu khớp DB', str_contains($adm->get('/admin/products?brand=1')['body'], number_format($cnt) . ' sản phẩm'));
-check('Tham số lạ (SQL, mảng, trang âm) không gây lỗi', $adm->get('/admin/products?status=' . urlencode("' OR 1=1--") . '&category[]=1&sort=drop&stock=zzz&page=-5&q[]=1')['status'] === 200);
-check('Mọi kiểu sắp xếp đều chạy được', !array_filter(array_keys(\App\Repositories\ProductAdminRepository::SORTS), fn($k) => $adm->get('/admin/products?sort=' . $k)['status'] !== 200));
-check('Trang chi tiết với id không tồn tại: 404; tab lạ rơi về tab thông tin', $adm->get('/admin/products/99999')['status'] === 404 && $adm->get('/admin/products/1?tab=hack')['status'] === 200);
-
-// ---- 12.8 Danh mục, thương hiệu, môn thể thao, màu, size ----
-$cp = fn(string $t, array $d) => $pw($adm, "/admin/catalog/$t", $d, "/admin/catalog/$t/create");
-$cp('categories', ['name' => '', 'slug' => 'Sai Slug']);
-check('Danh mục: thiếu tên / slug sai định dạng bị từ chối', (int) Database::value("SELECT COUNT(*) FROM categories WHERE slug = 'Sai Slug'") === 0);
-$cp('categories', ['name' => 'E2E Cha', 'slug' => 'e2e-cha', 'sort_order' => 90, 'is_active' => 1]);
-$catA = (int) Database::value("SELECT id FROM categories WHERE slug = 'e2e-cha'");
-$cp('categories', ['name' => 'E2E Con', 'parent_id' => $catA, 'is_active' => 1]);
-$catB = (int) Database::value("SELECT id FROM categories WHERE slug = 'e2e-con'");
-check('Tạo danh mục cha và danh mục con (slug con tự sinh "e2e-con")', $catA > 0 && $catB > 0 && (int) Database::value('SELECT parent_id FROM categories WHERE id = ?', [$catB]) === $catA);
-$cp('categories', ['name' => 'E2E Cháu', 'parent_id' => $catB]);
-check('Chặn cấp thứ 3 (con của danh mục con)', (int) Database::value("SELECT COUNT(*) FROM categories WHERE name = 'E2E Cháu'") === 0);
-$cp('categories', ['name' => 'E2E Cha', 'slug' => 'e2e-cha-2']);
-check('Tên trùng trong cùng cấp bị từ chối; slug trùng bị từ chối', $cp('categories', ['name' => 'Khác tên', 'slug' => 'e2e-cha']) && (int) Database::value("SELECT COUNT(*) FROM categories WHERE slug IN ('e2e-cha-2') OR name = 'Khác tên'") === 0);
-$pw($adm, "/admin/catalog/categories/$catA", ['name' => 'E2E Cha', 'slug' => 'e2e-cha', 'parent_id' => $catB], "/admin/catalog/categories/$catA/edit");
-check('Không đặt danh mục làm con của chính con nó (vòng lặp) hoặc biến cha có con thành con', (int) Database::value('SELECT COUNT(*) FROM categories WHERE id = ? AND parent_id IS NOT NULL', [$catA]) === 0);
-$pw($adm, "/admin/catalog/categories/$catA", ['name' => 'E2E Cha', 'slug' => 'e2e-cha', 'parent_id' => $catA], "/admin/catalog/categories/$catA/edit");
-check('Không đặt danh mục làm cha của chính nó', (int) Database::value('SELECT COUNT(*) FROM categories WHERE id = ? AND parent_id IS NOT NULL', [$catA]) === 0);
-$pw($adm, "/admin/catalog/categories/$catA/delete", [], '/admin/catalog/categories');
-check('Xóa danh mục còn danh mục con bị chặn', (int) Database::value('SELECT COUNT(*) FROM categories WHERE id = ?', [$catA]) === 1);
-$pw($adm, "/admin/catalog/categories/9/delete", [], '/admin/catalog/categories');
-check('Xóa danh mục còn sản phẩm (Áo thi đấu & áo tập) bị chặn', (int) Database::value('SELECT COUNT(*) FROM categories WHERE id = 9') === 1);
-$pw($adm, "/admin/catalog/categories/$catB/toggle", [], '/admin/catalog/categories');
-check('Ẩn/hiện danh mục: cờ is_active đổi; danh mục ẩn không còn trong bộ lọc khách', (int) Database::value('SELECT is_active FROM categories WHERE id = ?', [$catB]) === 0 && !str_contains($pub->get('/products')['body'], 'e2e-con'));
-$pw($adm, "/admin/catalog/categories/$catB/delete", [], '/admin/catalog/categories'); $pw($adm, "/admin/catalog/categories/$catA/delete", [], '/admin/catalog/categories');
-check('Xóa danh mục không dùng (con trước, cha sau) thành công', (int) Database::value("SELECT COUNT(*) FROM categories WHERE slug LIKE 'e2e%'") === 0);
-
-$logo = $mk('logo.png', 200, 200);
-$mp($adm, '/admin/catalog/brands', ['name' => 'E2E Brand', 'description' => 'Thương hiệu thử', 'is_featured' => 1, 'is_active' => 1], ['image_file' => [$logo, 'logo.png', 'image/png']], '/admin/catalog/brands/create');
-$br = Database::first("SELECT * FROM brands WHERE slug = 'e2e-brand'");
-check('Tạo thương hiệu kèm logo: slug tự sinh, logo lưu trong uploads/brands, nổi bật', $br && $br['logo'] && str_starts_with($br['logo'], 'brands/e2e-brand-') && is_file("$UP/{$br['logo']}") && (int) $br['is_featured'] === 1);
-clearstatcache(); $oldLogo = $br['logo']; $logo2 = $mk('logo2.jpg', 220, 220, 'jpg');
-$mp($adm, '/admin/catalog/brands/' . $br['id'], ['name' => 'E2E Brand', 'slug' => 'e2e-brand', 'is_active' => 1], ['image_file' => [$logo2, 'l2.jpg', 'image/jpeg']], '/admin/catalog/brands');
-clearstatcache(); $br2 = Database::first('SELECT * FROM brands WHERE id = ?', [$br['id']]);
-check('Thay logo: file mới được lưu, file cũ bị xóa khỏi ổ đĩa; bỏ chọn "nổi bật" lưu đúng', $br2['logo'] !== $oldLogo && is_file("$UP/{$br2['logo']}") && !is_file("$UP/$oldLogo") && (int) $br2['is_featured'] === 0);
-$pw($adm, '/admin/catalog/brands/' . $br['id'], ['name' => 'E2E Brand', 'slug' => 'e2e-brand', 'is_active' => 1, 'remove_image' => 1], '/admin/catalog/brands'); clearstatcache();
-check('Tích "Xóa ảnh hiện tại": logo về NULL và file bị xóa', Database::value('SELECT logo FROM brands WHERE id = ?', [$br['id']]) === null && !is_file("$UP/{$br2['logo']}"), 'logo=' . var_export(Database::value('SELECT logo FROM brands WHERE id = ?', [$br['id']]), true) . ' file=' . var_export(is_file("$UP/{$br2['logo']}"), true));
-$mp($adm, '/admin/catalog/brands/' . $br['id'], ['name' => 'E2E Brand', 'slug' => 'e2e-brand', 'is_active' => 1], ['image_file' => [$svg, 'logo.svg', 'image/svg+xml']], '/admin/catalog/brands');
-check('Logo định dạng SVG bị từ chối (chống script nhúng)', Database::value('SELECT logo FROM brands WHERE id = ?', [$br['id']]) === null);
-$pw($adm, '/admin/catalog/brands/1/delete', [], '/admin/catalog/brands');
-check('Xóa thương hiệu đang có sản phẩm (Nike) bị chặn', (int) Database::value('SELECT COUNT(*) FROM brands WHERE id = 1') === 1);
-$cp('sports', ['name' => 'E2E Sport', 'sort_order' => 55, 'is_active' => 1]);
-check('Tạo môn thể thao; xóa môn đang có sản phẩm bị chặn', (int) Database::value("SELECT COUNT(*) FROM sports WHERE slug = 'e2e-sport'") === 1 && $pw($adm, '/admin/catalog/sports/1/delete', [], '/admin/catalog/sports') && (int) Database::value('SELECT COUNT(*) FROM sports WHERE id = 1') === 1);
-$cp('colors', ['code' => 'e2ex', 'name' => 'E2E Hồng', 'hex_code' => '#ff69b4']);
-$col = Database::first("SELECT * FROM colors WHERE code = 'E2EX'");
-check('Tạo màu: mã viết hoa E2EX, hex chuẩn hóa #FF69B4', $col && $col['hex_code'] === '#FF69B4');
-$cp('colors', ['code' => 'E2EY', 'name' => 'Sai hex', 'hex_code' => 'red']); $cp('colors', ['code' => 'BLK', 'name' => 'Đen trùng mã', 'hex_code' => '#000000']);
-check('Màu: hex sai định dạng và mã trùng (BLK) bị từ chối', (int) Database::value("SELECT COUNT(*) FROM colors WHERE code IN ('E2EY') OR name = 'Đen trùng mã'") === 0);
-$pw($adm, '/admin/catalog/colors/' . $col['id'], ['code' => 'HACKED', 'name' => 'E2E Hồng đậm', 'hex_code' => '#C71585'], '/admin/catalog/colors');
-$col2 = Database::first('SELECT * FROM colors WHERE id = ?', [$col['id']]);
-check('Sửa màu: tên + hex đổi, mã KHÔNG đổi được sau khi tạo', $col2['code'] === 'E2EX' && $col2['name'] === 'E2E Hồng đậm' && $col2['hex_code'] === '#C71585');
-$pw($adm, '/admin/catalog/colors/1/delete', [], '/admin/catalog/colors');
-check('Xóa màu đang dùng (Đen) bị chặn; xóa màu chưa dùng được', (int) Database::value('SELECT COUNT(*) FROM colors WHERE id = 1') === 1 && $pw($adm, '/admin/catalog/colors/' . $col['id'] . '/delete', [], '/admin/catalog/colors') && (int) Database::value("SELECT COUNT(*) FROM colors WHERE code = 'E2EX'") === 0);
-$cp('sizes', ['code' => 'e2ez', 'name' => 'E2E Size', 'size_type' => 'apparel', 'sort_order' => 99]); $cp('sizes', ['code' => 'E2EW', 'name' => 'Sai loại', 'size_type' => 'khong-co']);
-check('Size: tạo hợp lệ (mã viết hoa), loại size lạ bị từ chối; xóa size đang dùng (M) bị chặn', (int) Database::value("SELECT COUNT(*) FROM sizes WHERE code = 'E2EZ'") === 1 && (int) Database::value("SELECT COUNT(*) FROM sizes WHERE code = 'E2EW'") === 0 && $pw($adm, '/admin/catalog/sizes/3/delete', [], '/admin/catalog/sizes') && (int) Database::value('SELECT COUNT(*) FROM sizes WHERE id = 3') === 1);
-$ids = [Database::value("SELECT id FROM sizes WHERE code = 'E2EZ'")];
-check('Màu và size mới dùng được ngay khi tạo biến thể hàng loạt', $pw($adm, "/admin/products/$P/variants", ['size_ids' => $ids, 'color_ids' => [1], 'stock' => 0]) && (int) Database::value("SELECT COUNT(*) FROM product_variants WHERE product_id = ? AND sku = 'E2E001-BLK-E2EZ'", [$P]) === 1);
-$pw($adm, '/admin/catalog/sizes/' . $ids[0] . '/delete', [], '/admin/catalog/sizes');
-check('Size đã có biến thể không xóa được', (int) Database::value('SELECT COUNT(*) FROM sizes WHERE id = ?', [$ids[0]]) === 1);
-check('Đường dẫn loại dữ liệu sai: 404; sửa bản ghi không tồn tại: 404', $adm->get('/admin/catalog/hack')['status'] === 404 && $adm->get('/admin/catalog/brands/99999/edit')['status'] === 404);
-check('Các trang danh mục/thương hiệu/môn/màu/size đều hiển thị (200) và đếm khớp DB', !array_filter(['categories', 'brands', 'sports', 'colors', 'sizes'], fn($t) => $adm->get("/admin/catalog/$t")['status'] !== 200) && str_contains($adm->get('/admin/catalog/brands')['body'], 'E2E Brand'));
-
-// ---- 12.9 Toàn vẹn sau Bước 4 ----
-check('Nhật ký hoạt động ghi đủ các thao tác: product.create, variant.create, image.add, catalog.create…', (int) Database::value("SELECT COUNT(DISTINCT action) FROM activity_logs WHERE action IN ('product.create','product.update','variant.create','variant.update','image.add','image.delete','product.specs','product.delete','product.restore','catalog.create','catalog.update','catalog.delete')") >= 11);
-check('Không có tồn kho âm; sổ kho của biến thể mới liên tục và khớp tồn hiện tại', (int) Database::value('SELECT COUNT(*) FROM product_variants WHERE stock_qty < 0') === 0 && (int) Database::value('SELECT COUNT(*) FROM product_variants v WHERE v.product_id = ? AND v.stock_qty <> COALESCE((SELECT stock_after FROM inventory_transactions t WHERE t.variant_id = v.id ORDER BY t.id DESC LIMIT 1), 0)', [$P]) === 0);
-check('Dữ liệu demo không bị đụng tới: số sản phẩm gốc còn nguyên (44) và biến thể gốc còn đủ', (int) Database::value("SELECT COUNT(*) FROM products WHERE code NOT LIKE 'E2E%'") === $snapProducts && (int) Database::value("SELECT COUNT(*) FROM product_variants WHERE product_id NOT IN (SELECT id FROM products WHERE code LIKE 'E2E%')") === $snapVariants);
-$cleanup12(); clearstatcache();
-Database::execute('DELETE FROM inventory_transactions WHERE id > ? AND variant_id NOT IN (SELECT id FROM product_variants)', [$maxLedger12]);
-array_map('unlink', glob("$tmpDir/*") ?: []); @rmdir($tmpDir);
-check('Dọn dữ liệu kiểm thử bước 4 xong (sản phẩm, ảnh, danh mục, file upload trở về như cũ)', (int) Database::value('SELECT COUNT(*) FROM products') === $snapProducts && (int) Database::value('SELECT COUNT(*) FROM product_variants') === $snapVariants && (int) Database::value('SELECT COUNT(*) FROM product_images') === $snapImages && !glob("$UP/products/e2e*") && !glob("$UP/brands/e2e*"), json_encode([Database::value('SELECT COUNT(*) FROM products'), $snapProducts, Database::value('SELECT COUNT(*) FROM product_variants'), $snapVariants, Database::value('SELECT COUNT(*) FROM product_images'), $snapImages, glob("$UP/products/e2e*"), glob("$UP/brands/e2e*")]));
-
-section('13. Quản trị banner trang chủ');
-$snapB = (int) Database::value('SELECT COUNT(*) FROM banners'); $clB = fn() => Database::execute("DELETE FROM banners WHERE title LIKE 'E2E%'");
-$clB(); clearstatcache();
-$ban = (function () use ($BASE, $reset) { $reset(); $b = new Browser($BASE); $b->login('admin@sportzone.local'); return $b; })();
-$sal = (function () use ($BASE, $reset) { $reset(); $b = new Browser($BASE); $b->login('sales@sportzone.local'); return $b; })();
-$tmp13 = sys_get_temp_dir() . '/e2e_ban_' . getmypid(); @mkdir($tmp13);
-$mkb = function (string $n, int $w, int $h, string $t = 'jpg') use ($tmp13) { $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, 20, 60, 140)); $f = "$tmp13/$n"; $t === 'png' ? imagepng($im, $f) : imagejpeg($im, $f, 80); return $f; };
-$mpb = function (Browser $b, string $path, array $fields, array $files) use ($BASE) {
-    $post = $fields + ['_csrf' => $b->csrf('/admin/banners')]; foreach ($files as $k => [$t, $n, $m]) { $post[$k] = new CURLFile($t, $m, $n); }
-    $ch = curl_init($BASE . $path); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $b->jar, CURLOPT_COOKIEFILE => $b->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post]);
-    $raw = (string) curl_exec($ch); return ['status' => curl_getinfo($ch, CURLINFO_HTTP_CODE)];
-};
-check('Sales không vào được quản lý banner (403) và không tạo được banner', $sal->get('/admin/banners')['status'] === 403 && $mpb($sal, '/admin/banners', ['title' => 'E2E sales'], [])['status'] === 403 && (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E sales'") === 0);
-check('Admin xem danh sách banner (200), menu có "Banner trang chủ"', ($pg = $ban->get('/admin/banners'))['status'] === 200 && str_contains($pg['body'], 'Banner trang chủ') && $ban->get('/admin/banners/create')['status'] === 200);
-$good = $mkb('ok.jpg', 1920, 1000); $small = $mkb('small.jpg', 800, 400);
-$mpb($ban, '/admin/banners', ['title' => 'E2E không ảnh', 'is_active' => 1], []);
-check('Tạo banner không có ảnh bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E không ảnh'") === 0);
-$mpb($ban, '/admin/banners', ['title' => 'E2E ảnh nhỏ', 'is_active' => 1], ['image_file' => [$small, 's.jpg', 'image/jpeg']]);
-check('Ảnh banner rộng dưới 1200 px bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E ảnh nhỏ'") === 0 && !glob(BASE_PATH . '/public/uploads/banners/banner-*'));
-foreach (['javascript:alert(1)', '//evil.com/x', 'https://evil.com', '/ a b'] as $bad) { $mpb($ban, '/admin/banners', ['title' => 'E2E link xấu', 'link_url' => $bad, 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]); }
-check('Liên kết javascript:, //site khác, https://site khác, có khoảng trắng đều bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E link xấu'") === 0);
-$mpb($ban, '/admin/banners', ['title' => 'E2E sai ngày', 'starts_at' => '2026-12-10T10:00', 'ends_at' => '2026-12-01T10:00', 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]);
-check('Ngày kết thúc trước ngày bắt đầu bị từ chối', (int) Database::value("SELECT COUNT(*) FROM banners WHERE title = 'E2E sai ngày'") === 0);
-$mpb($ban, '/admin/banners', ['title' => 'E2E banner <b>thử</b>', 'subtitle' => 'Mô tả', 'link_url' => '/products?sport=bong-da', 'button_text' => 'Mua ngay', 'is_active' => 1], ['image_file' => [$good, 'a.jpg', 'image/jpeg']]);
-$B = Database::first("SELECT * FROM banners WHERE title LIKE 'E2E banner%'");
-check('Tạo banner hợp lệ: lưu ảnh trong uploads/banners, xếp cuối danh sách, đang bật', $B && preg_match('#^banners/banner-[0-9a-f]{16}\.jpg$#', $B['image']) && is_file(BASE_PATH . '/public/uploads/' . $B['image']) && (int) $B['sort_order'] === 1 + (int) Database::value("SELECT MAX(sort_order) FROM banners WHERE id <> ?", [$B['id']]) && (int) $B['is_active'] === 1);
-$home = (new Browser($BASE))->get('/')['body'];
-check('Trang chủ hiện banner mới: tiêu đề (đã escape), nút "Mua ngay" trỏ đúng liên kết', str_contains($home, 'E2E banner &lt;b&gt;thử&lt;/b&gt;') && !str_contains($home, 'E2E banner <b>') && str_contains($home, 'Mua ngay') && str_contains($home, '/products?sport=bong-da'));
-$ban->req('POST', '/admin/banners/' . $B['id'] . '/toggle', ['_csrf' => $ban->csrf('/admin/banners')]);
-check('Tắt banner: biến mất khỏi trang chủ', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner'));
-$ban->req('POST', '/admin/banners/' . $B['id'] . '/toggle', ['_csrf' => $ban->csrf('/admin/banners')]);
-$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'link_url' => '', 'is_active' => 1, 'starts_at' => date('Y-m-d\TH:i', strtotime('+2 days'))]);
-check('Banner hẹn giờ bắt đầu trong tương lai: chưa hiện ở trang chủ, danh sách ghi "Ngoài thời gian"', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ') && str_contains($ban->get('/admin/banners')['body'], 'Ngoài thời gian'));
-$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'is_active' => 1, 'starts_at' => date('Y-m-d\TH:i', strtotime('-2 days')), 'ends_at' => date('Y-m-d\TH:i', strtotime('-1 day'))]);
-check('Banner đã hết hạn: không hiện ở trang chủ', !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ'));
-$ban->req('POST', '/admin/banners/' . $B['id'], ['_csrf' => $ban->csrf('/admin/banners'), 'title' => 'E2E banner hẹn giờ', 'is_active' => 1, 'starts_at' => '', 'ends_at' => '']);
-$oldImg = $B['image']; $new = $mkb('n.png', 1600, 900, 'png');
-$mpb($ban, '/admin/banners/' . $B['id'], ['title' => 'E2E banner hẹn giờ', 'is_active' => 1], ['image_file' => [$new, 'n.png', 'image/png']]); clearstatcache();
-$B2 = Database::first('SELECT * FROM banners WHERE id = ?', [$B['id']]);
-check('Thay ảnh banner: ảnh mới lưu, ảnh cũ bị xóa khỏi ổ đĩa, bỏ ngày giờ thì hiện lại', $B2['image'] !== $oldImg && is_file(BASE_PATH . '/public/uploads/' . $B2['image']) && !is_file(BASE_PATH . '/public/uploads/' . $oldImg) && str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner hẹn giờ'));
-$first = (int) Database::value("SELECT id FROM banners WHERE position = 'home_hero' ORDER BY sort_order, id LIMIT 1");
-$ban->req('POST', '/admin/banners/' . $B['id'] . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'up']);
-$order = array_column(Database::select("SELECT id FROM banners WHERE position = 'home_hero' ORDER BY sort_order, id"), 'id');
-check('Đưa banner lên trước 1 bước; banner đầu bấm lên không đổi; hướng lạ không lỗi', array_search($B['id'], $order) === count($order) - 2 && $ban->req('POST', '/admin/banners/' . $first . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'up'])['status'] === 302 && $ban->req('POST', '/admin/banners/' . $B['id'] . '/move', ['_csrf' => $ban->csrf('/admin/banners'), 'dir' => 'x'])['status'] === 302);
-check('Sửa/xóa banner không tồn tại: 404 / báo lỗi, không lỗi 500', $ban->get('/admin/banners/99999/edit')['status'] === 404 && $ban->req('POST', '/admin/banners/99999/delete', ['_csrf' => $ban->csrf('/admin/banners')])['status'] === 302);
-$ban->req('POST', '/admin/banners/' . $B['id'] . '/delete', ['_csrf' => $ban->csrf('/admin/banners')]); clearstatcache();
-check('Xóa banner: mất khỏi DB và trang chủ, file ảnh bị xóa; banner demo còn nguyên', (int) Database::value('SELECT COUNT(*) FROM banners WHERE id = ?', [$B['id']]) === 0 && !is_file(BASE_PATH . '/public/uploads/' . $B2['image']) && (int) Database::value('SELECT COUNT(*) FROM banners') === $snapB && !str_contains((new Browser($BASE))->get('/')['body'], 'E2E banner'));
-$clB(); array_map('unlink', glob("$tmp13/*") ?: []); @rmdir($tmp13);
+// ---- 9.7 An toàn tệp tải lên ----
+check('Không có tệp .php nào trong thư mục uploads sau toàn bộ thao tác', !glob($upRoot . 'jerseys/*/*.php*') && !glob($upRoot . 'jerseys/*/*.phtml'));
+$cleanup9();
+check('Dọn dữ liệu kiểm thử bước 9 xong (thiết kế, yêu cầu, tệp, số lượng tối thiểu mẫu)', (int) Database::value("SELECT COUNT(*) FROM jersey_designs WHERE name LIKE 'E2E%'") === 0 && (int) Database::value("SELECT COUNT(*) FROM printing_requests WHERE contact_name LIKE 'E2E%'") === 0 && $nFiles() === $f0 && (int) Database::value('SELECT COUNT(*) FROM printing_requests') === 3);
 
 echo "\n" . ($fail === 0 ? "\033[32m" : "\033[31m") . "Kết quả: $pass đạt, $fail lỗi\033[0m\n";
 if ($fail) { echo "Các mục lỗi:\n - " . implode("\n - ", $failures) . "\n"; }

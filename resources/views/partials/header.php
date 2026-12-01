@@ -110,6 +110,7 @@ $caret = '<svg class="i caret" aria-hidden="true"><use href="#i-arrow-right"/></
             <li class="px-3 py-2 small text-muted"><?= e($u['email']) ?><br><span class="sz-badge mt-1"><?= e($u['role_name']) ?></span></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="<?= e(url('/account')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Tài khoản của tôi</a></li>
+            <?php if (feature('custom_design')): ?><li><a class="dropdown-item" href="<?= e(url('/custom-design/designs')) ?>"><svg class="i" aria-hidden="true"><use href="#i-id-card"/></svg>Thiết kế áo của tôi</a></li><?php endif; ?>
             <?php if ($u['is_staff']): ?><li><a class="dropdown-item" href="<?= e(url('/admin')) ?>"><svg class="i" aria-hidden="true"><use href="#i-dashboard"/></svg>Trang quản trị</a></li><?php endif; ?>
             <li><hr class="dropdown-divider"></li>
             <li>

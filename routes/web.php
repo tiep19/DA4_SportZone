@@ -2,12 +2,11 @@
 declare(strict_types=1);
 
 use App\Controllers\AccountController;
-use App\Controllers\Admin\BannerController;
-use App\Controllers\Admin\CatalogController as AdminCatalogController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\InventoryController;
 use App\Controllers\Admin\OrderController;
-use App\Controllers\Admin\ProductController as AdminProductController;
+use App\Controllers\Admin\PrintingController;
+use App\Controllers\CustomDesignController;
 use App\Controllers\AuthController;
 use App\Controllers\CartController;
 use App\Controllers\CatalogController;
@@ -34,6 +33,9 @@ $router->group(['middleware' => ['csrf']], function ($r) {
     $r->post('/checkout', [CheckoutController::class, 'place']);
     $r->get('/checkout/success/{code:[A-Za-z0-9\-]+}', [CheckoutController::class, 'success']);
 
+    // ---- Bước 9: in áo theo yêu cầu (trang giới thiệu công khai; thiết kế và yêu cầu cần đăng nhập) ----
+    $r->get('/custom-design', [CustomDesignController::class, 'index']);
+
     // ---- Khách (chưa đăng nhập) ----
     $r->group(['middleware' => ['guest']], function ($r) {
         $r->get('/login', [AuthController::class, 'showLogin']);
@@ -52,6 +54,18 @@ $router->group(['middleware' => ['csrf']], function ($r) {
         $r->get('/account', [AccountController::class, 'profile']);
         $r->post('/account/profile', [AccountController::class, 'updateProfile']);
         $r->post('/account/password', [AccountController::class, 'changePassword']);
+
+        $r->get('/custom-design/new/{slug:[a-z0-9\-]+}', [CustomDesignController::class, 'designer']);
+        $r->get('/custom-design/designs', [CustomDesignController::class, 'mine']);
+        $r->post('/custom-design/designs', [CustomDesignController::class, 'save']);
+        $r->get('/custom-design/designs/{id:\d+}', [CustomDesignController::class, 'edit']);
+        $r->post('/custom-design/designs/{id:\d+}/delete', [CustomDesignController::class, 'delete']);
+        $r->get('/custom-design/designs/{id:\d+}/request', [CustomDesignController::class, 'requestForm']);
+        $r->post('/custom-design/designs/{id:\d+}/request', [CustomDesignController::class, 'submitRequest']);
+        $r->get('/custom-design/requests', [CustomDesignController::class, 'requests']);
+        $r->get('/custom-design/requests/{id:\d+}', [CustomDesignController::class, 'requestShow']);
+        $r->post('/custom-design/requests/{id:\d+}/approve', [CustomDesignController::class, 'approve']);
+        $r->post('/custom-design/requests/{id:\d+}/cancel', [CustomDesignController::class, 'cancel']);
     });
 
     // ---- Quản trị: phải là nhân viên + có quyền cụ thể (kiểm tra ở backend trên từng route) ----
@@ -68,46 +82,9 @@ $router->group(['middleware' => ['csrf']], function ($r) {
         $r->post('/inventory/{id:\d+}/receive', [InventoryController::class, 'receive'], ['perm:inventory.adjust']);
         $r->post('/inventory/{id:\d+}/adjust', [InventoryController::class, 'adjust'], ['perm:inventory.adjust']);
 
-        // Bước 4: danh mục, thương hiệu, môn thể thao, màu, size (catalog.manage)
-        $T = '{type:categories|brands|sports|colors|sizes}';
-        $r->get('/catalog', [AdminCatalogController::class, 'index'], ['perm:catalog.manage']);
-        $r->get('/catalog/' . $T, [AdminCatalogController::class, 'index'], ['perm:catalog.manage']);
-        $r->get('/catalog/' . $T . '/create', [AdminCatalogController::class, 'create'], ['perm:catalog.manage']);
-        $r->post('/catalog/' . $T, [AdminCatalogController::class, 'store'], ['perm:catalog.manage']);
-        $r->get('/catalog/' . $T . '/{id:\d+}/edit', [AdminCatalogController::class, 'edit'], ['perm:catalog.manage']);
-        $r->post('/catalog/' . $T . '/{id:\d+}', [AdminCatalogController::class, 'update'], ['perm:catalog.manage']);
-        $r->post('/catalog/' . $T . '/{id:\d+}/toggle', [AdminCatalogController::class, 'toggle'], ['perm:catalog.manage']);
-        $r->post('/catalog/' . $T . '/{id:\d+}/delete', [AdminCatalogController::class, 'destroy'], ['perm:catalog.manage']);
-
-        // Bước 4: sản phẩm (xem = products.view; sửa = products.manage; biến thể = variants.manage)
-        $r->get('/products', [AdminProductController::class, 'index'], ['perm:products.view']);
-        $r->get('/products/create', [AdminProductController::class, 'create'], ['perm:products.manage']);
-        $r->post('/products', [AdminProductController::class, 'store'], ['perm:products.manage']);
-        $r->get('/products/{id:\d+}', [AdminProductController::class, 'show'], ['perm:products.view']);
-        $r->post('/products/{id:\d+}', [AdminProductController::class, 'update'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/status', [AdminProductController::class, 'status'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/feature', [AdminProductController::class, 'feature'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/delete', [AdminProductController::class, 'destroy'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/restore', [AdminProductController::class, 'restore'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/variants', [AdminProductController::class, 'variantsStore'], ['perm:variants.manage']);
-        $r->post('/products/{id:\d+}/variants/{vid:\d+}', [AdminProductController::class, 'variantUpdate'], ['perm:variants.manage']);
-        $r->post('/products/{id:\d+}/variants/{vid:\d+}/toggle', [AdminProductController::class, 'variantToggle'], ['perm:variants.manage']);
-        $r->post('/products/{id:\d+}/variants/{vid:\d+}/delete', [AdminProductController::class, 'variantDelete'], ['perm:variants.manage']);
-        $r->post('/products/{id:\d+}/images', [AdminProductController::class, 'imagesStore'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/images/{iid:\d+}', [AdminProductController::class, 'imageUpdate'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/images/{iid:\d+}/primary', [AdminProductController::class, 'imagePrimary'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/images/{iid:\d+}/move', [AdminProductController::class, 'imageMove'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/images/{iid:\d+}/delete', [AdminProductController::class, 'imageDelete'], ['perm:products.manage']);
-        $r->post('/products/{id:\d+}/specs', [AdminProductController::class, 'specsSave'], ['perm:products.manage']);
-
-        // Banner trang chủ (settings.manage)
-        $r->get('/banners', [BannerController::class, 'index'], ['perm:settings.manage']);
-        $r->get('/banners/create', [BannerController::class, 'create'], ['perm:settings.manage']);
-        $r->post('/banners', [BannerController::class, 'store'], ['perm:settings.manage']);
-        $r->get('/banners/{id:\d+}/edit', [BannerController::class, 'edit'], ['perm:settings.manage']);
-        $r->post('/banners/{id:\d+}', [BannerController::class, 'update'], ['perm:settings.manage']);
-        $r->post('/banners/{id:\d+}/toggle', [BannerController::class, 'toggle'], ['perm:settings.manage']);
-        $r->post('/banners/{id:\d+}/move', [BannerController::class, 'move'], ['perm:settings.manage']);
-        $r->post('/banners/{id:\d+}/delete', [BannerController::class, 'destroy'], ['perm:settings.manage']);
+        // Bước 9: dịch vụ in áo
+        $r->get('/printing', [PrintingController::class, 'index'], ['perm:printing.view']);
+        $r->get('/printing/{id:\d+}', [PrintingController::class, 'show'], ['perm:printing.view']);
+        $r->post('/printing/{id:\d+}/{action:review|quote|reject|produce|complete}', [PrintingController::class, 'act'], ['perm:printing.manage']);
     });
 });
